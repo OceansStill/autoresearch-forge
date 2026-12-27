@@ -1,0 +1,14 @@
+/build/
+/.assemble-*/
+/dist/
+__pycache__/
+.ruff_cache/
+*.py[cod]
+.venv/
+.env
+.env.*
+.*.swp
+.DS_Store
+*.log
+*.zip
+*.bundle
