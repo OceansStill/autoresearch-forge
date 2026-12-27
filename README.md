@@ -20,7 +20,31 @@ The marketplace has **194 Codex skills**. The 16 EvoSkills run inside EvoScienti
 
 ## Research workflow
 
+```mermaid
+flowchart TD
+    A["Research goal"]
+    subgraph Sources[" "]
+        B["Orchestra<br/>Creative thinking"]
+        C["EvoScientist<br/>Prior evidence and<br/>rival explanations"]
+    end
+    A --> B
+    A --> C
+    B --> D["ResearchStudio Idea<br/>Develop an original<br/>mechanism"]
+    C --> D
+    D --> E["ARIS + ResearchStudio<br/>Check novelty"]
+    E --> F["Agentic Scientist v3<br/>Design experiments<br/>and train models"]
+    F --> G["ARIS<br/>Audit results and<br/>evaluate claims"]
+    G --> H["Research Wiki<br/>Shared knowledge"]
+    H --> B
+    H --> C
+    style Sources fill:none,stroke:none
+    classDef default fill:#E5F2FF,stroke:#339CFF,color:#155892,stroke-width:1px,rx:14px,ry:14px,font-size:13px
+```
+
 Start with the question in `question.md`. Codex uses the [project instructions](WORKFLOW.md) to coordinate the plugins you need. You can start at any step. **A request for a design ends with the plan.** Experiments run only within the scope you authorize.
+
+<details>
+<summary>When does the workflow stop at design?</summary>
 
 ```mermaid
 flowchart TD
@@ -36,6 +60,8 @@ flowchart TD
     V --> W[("Research Wiki")]
     W -.->|Next study| Q
 ```
+
+</details>
 
 ### Following one question across sessions
 

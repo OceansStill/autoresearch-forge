@@ -20,7 +20,31 @@
 
 ## 科研工作流
 
+```mermaid
+flowchart TD
+    A["科学研究目标"]
+    subgraph Sources[" "]
+        B["Orchestra<br/>创造性思维"]
+        C["EvoScientist<br/>历史经验与竞争解释"]
+    end
+    A --> B
+    A --> C
+    B --> D["ResearchStudio Idea<br/>深入构思原创机制"]
+    C --> D
+    D --> E["ARIS + ResearchStudio<br/>创新性核查"]
+    E --> F["Agentic Scientist v3<br/>实验设计与训练"]
+    F --> G["ARIS<br/>实验审计与科学裁决"]
+    G --> H["Research Wiki<br/>共享科研知识库"]
+    H --> B
+    H --> C
+    style Sources fill:none,stroke:none
+    classDef default fill:#E5F2FF,stroke:#339CFF,color:#155892,stroke-width:1px,rx:14px,ry:14px,font-size:13px
+```
+
 把研究问题写在 `question.md` 中，Codex 会根据[项目指引](WORKFLOW.md)协调所需的插件。你可以从任意一步开始。**如果只要求实验设计，交付方案后就停止。** 实验只在你授权的范围内运行。
+
+<details>
+<summary>什么时候只交付实验设计？</summary>
 
 ```mermaid
 flowchart TD
@@ -36,6 +60,8 @@ flowchart TD
     V --> W[("Research Wiki")]
     W -.->|下一轮研究| Q
 ```
+
+</details>
 
 ### 用一个问题串起多次会话
 
