@@ -142,6 +142,9 @@ def _prepare(root, folder, args):
     variants = _variants(src, step, args, conditions)
     if conditions:
         paired.check_material(src, conditions, variants.values())
+    # Only the six-arm helper supplies this private manifest. Keep it out of
+    # the reviewer's materials and the conditions used to group questions.
+    panel = src.add(args.panel) if getattr(args, "panel", None) else None
     order = list(variants)
     SystemRandom().shuffle(order)
     folder.parent.mkdir(exist_ok=True)
@@ -176,6 +179,7 @@ def _prepare(root, folder, args):
                 task=task,
                 submissions=variants if args.mode in ("external", "paired") else {},
                 conditions=Path(args.conditions).as_posix() if conditions else None,
+                **({"panel": panel} if panel else {}),
                 question_sha256=question_hash,
             ),
         )
@@ -272,6 +276,21 @@ def _load(folder):
         meta["conditions_file"] = name
         meta["conditions"] = _read(_inside(root, name))
         meta["question_sha256"], meta["evidence"] = paired.evidence(src, meta)
+        if meta["conditions"].get("protocol") == "evidence-update":
+            meta["delivery"] = dict(status="unverified")
+            if "panel" in meta:
+                if not meta["inputs"].get(meta["panel"]):
+                    raise ValueError("Missing panel fingerprint")
+                panel = src.read(meta["panel"])
+                _check(root, panel["files"])
+                meta["delivery"] = dict(
+                    status="fixture"
+                    if meta["conditions"]["kind"] == "fixture"
+                    else "sent_copies_checked",
+                    arms={
+                        arm: panel["arms"][arm] for arm in meta["conditions"]["arms"]
+                    },
+                )
     return meta
 
 
@@ -328,6 +347,8 @@ def _row(path):
         conditions=meta["conditions"],
         status="incomplete" if len(meta["order"]) < 2 else "awaiting_review",
     )
+    if "delivery" in meta:
+        row["delivery"] = meta["delivery"]
     path = _inside(folder, "verdict.json")
     if path.exists():
         record = _read(path)

@@ -8,6 +8,8 @@ def follow_up(event):
     limits = set(event["limits"])
     if {"synthetic", "synthetic_unknown"} & limits:
         return "Fixture or unknown origin. Check provenance before research use."
+    if "source_check" in limits:
+        return "Does the matching content come from the same measurement? Check provenance before drawing on the audit or counting a new result."
     if "audit_limited" in limits:
         return "Which audited input or unsupported claim needs a separate check before using this revision?"
     if "conflict" in limits or any(
@@ -29,6 +31,85 @@ def follow_up(event):
     if event["status"] == "failed-prediction":
         return "Which premise distinguishes the failed change from a different explanation? Predict a case where they disagree before choosing another fix."
     return "What observation would favor the previous prediction over the revision? Hold the strongest simple comparison fixed."
+
+
+def _history_questions(root, records, covered):
+    """Contrast explicitly linked revisions across the ledger, at most once per candidate."""
+    from forge_evidence import _claim_key, _comparison, _current, _phrase
+
+    anchors = {}
+    suggested = set()
+    for event in reversed(records):
+        track = event.get("track")
+        if (
+            track in suggested
+            or event["kind"] != "learn"
+            or not event.get("claim_id")
+            or event["id"] in covered
+            or event["status"] not in {"failed-prediction", "observation"}
+            or set(event["limits"]) - {"validation_only", "final_evaluation=unmeasured"}
+        ):
+            continue
+        kinds = set(event["source_types"].values())
+        if kinds == {"study_report"} and len(event["runs"]) == 1:
+            run = event["runs"][0]
+            if not run.get("conditions") or run.get("seed_disagreement"):
+                continue
+        elif kinds == {"researcher_note"} and not event["runs"]:
+            run = None
+        else:
+            continue
+        if not _current(root, event):
+            continue
+        key = (_claim_key(event), bool(run))
+        latest = anchors.setdefault(key, event)
+        if latest is event:
+            continue
+        hashes = {event["files"][k] for k in event["sources"]}
+        if any(latest["files"][k] in hashes for k in latest["sources"]):
+            continue
+        studies = []
+        differences = []
+        boundary = "Check that these researcher notes use the same controls and measurement first."
+        if run:
+            other = latest["runs"][0]
+            if run["id"] == other["id"]:
+                continue
+            studies = [run["id"], other["id"]]
+            a, b = _comparison(run), _comparison(other)
+            differences = [field for field in a if a[field] != b[field]]
+            boundary = f"Compare validation {run['metric']} at the recorded window {a['window']} with the same controls. Final performance remains open."
+        if differences:
+            changes = ", ".join(
+                f.replace("grid_sha256", "training grid").replace("_", " ")
+                for f in differences
+            )
+            direction = "reconcile"
+            question = (
+                f"Studies {studies[0]} and {studies[1]} differ in {changes}. "
+                f"Would «{event['after']}» and «{latest['after']}» still hold under the same conditions? "
+                "Align the measurement and vary one condition at a time. Which outcome would reverse, and which would persist? Keep the studies separate."
+            )
+        elif _phrase(event["after"]) != _phrase(latest["after"]):
+            direction = "deepen"
+            question = (
+                f"Which revision of «{event['before']}» survives a matched test, "
+                f"«{event['after']}» or «{latest['after']}»? {boundary} "
+                "Find one input where they predict different outcomes. State both predictions and the observation that would rule each out."
+            )
+        else:
+            continue
+        suggested.add(track)
+        yield dict(
+            direction=direction,
+            lessons=[event["id"], latest["id"]],
+            scope=latest["scope"],
+            candidate=track,
+            claim_id=latest["claim_id"],
+            question=question,
+            studies=studies,
+            differing_conditions=differences,
+        )
 
 
 def propose_questions(root, records, pairs):
@@ -71,6 +152,9 @@ def propose_questions(root, records, pairs):
                 ),
             )
         )
+    for move in _history_questions(root, records, covered):
+        moves.append(move)
+        covered.update(move["lessons"])
     for event in _step_entries(root, records, "learn"):
         limits = set(event["limits"])
         if event["id"] in covered or limits & {"synthetic", "synthetic_unknown"}:
@@ -80,6 +164,7 @@ def propose_questions(root, records, pairs):
         before, after = event["before"], event["after"]
         if limits & {
             "conflict",
+            "source_check",
             "audit_limited",
             "retrospective",
             "shared-control",
@@ -136,6 +221,7 @@ def lesson_brief(src, key):
     if (
         not event
         or not _current(src.root, event)
+        or event.get("_pending_conflicts")
         or {"synthetic", "synthetic_unknown"} & set(event["limits"])
     ):
         raise ValueError("Select a current, non-synthetic lesson from evidence list")

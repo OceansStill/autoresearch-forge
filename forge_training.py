@@ -70,6 +70,24 @@ def register(commands):
         "slurm", help="Generate a Slurm job array without submitting"
     )
     report = actions.add_parser("report", help="Compare matched validation curves")
+    prepare = actions.add_parser(
+        "prepare-v3",
+        help="Prepare a native task brief and optionally preview the v3 pipeline",
+    )
+    prepare.add_argument(
+        "--cycles",
+        type=int,
+        required=True,
+        help="Maximum idea cycles for the proposed search",
+    )
+    prepare.add_argument(
+        "--preview", action="store_true", help="Run only the pinned agsci --dry-run"
+    )
+    prepare.add_argument(
+        "--include-method",
+        action="store_true",
+        help="Embed the reviewed custom operation as text in the task brief",
+    )
     native = actions.add_parser(
         "import-v3", help="Index an existing native Agentic Scientist run"
     )
@@ -81,7 +99,7 @@ def register(commands):
         action="store_true",
         help="Check existing checkpoints or frozen inputs using the pinned runtime",
     )
-    for cmd in (init, plan, run, slurm, report, native, campaign):
+    for cmd in (init, plan, run, slurm, report, prepare, native, campaign):
         cmd.add_argument("project", type=Path)
     for cmd in (native, campaign):
         cmd.add_argument("run_dir", type=Path)
@@ -95,7 +113,7 @@ def register(commands):
         metavar="ID",
         help="Require --verify-final to match the inputs reviewed before evaluation",
     )
-    for cmd in (plan, report, native, campaign):
+    for cmd in (plan, report, prepare, native, campaign):
         cmd.add_argument("--json", action="store_true")
 
 
@@ -592,12 +610,11 @@ def report(root, study, trials):
     }
 
 
-def native_check(run, *, final_dir=None):
-    """Run the pinned validator in isolation, with only its trusted checkout on the import path."""
+def native_runtime():
+    """Use the same pinned checkout for task previews and artifact verification."""
     from build import PINS
     from forge_availability import source_dir
 
-    search = final_dir is None
     home = Path(
         os.environ.get("RESEARCH_PLUGIN_HOME", "~/.local/share/research-plugins")
     ).expanduser()
@@ -627,6 +644,13 @@ def native_check(run, *, final_dir=None):
         raise ValueError(
             "Need a clean pinned Agentic Scientist v3 checkout for verification"
         )
+    return checkout, rev
+
+
+def native_check(run, *, final_dir=None):
+    """Run the pinned validator in isolation, with only its trusted checkout on the import path."""
+    checkout, rev = native_runtime()
+    search = final_dir is None
     result = subprocess.run(
         [
             str(checkout / ".venv/bin/python"),
@@ -1029,6 +1053,9 @@ def campaign(project, run, check_native=False):
                 "program_tree_sha256",
             ):
                 data[key] = index[key]
+            for key in ("evaluation_evidence", "compute_usage"):
+                if key in index:
+                    data[key] = index[key]
             data["selection"] = "frozen"
             if index["reported_search_outcome"] == "completed_no_winner":
                 data["fallback"] = read(run / ".downstream_selection.json")[
@@ -1158,6 +1185,16 @@ def handle(args):
                 print(f"Fallback · {data['fallback']}")
             if "verified_index" in data:
                 print(f"Verified index · {data['verified_index']}")
+            if "evaluation_evidence" in data:
+                episodes = data["evaluation_evidence"]
+                print(
+                    f"Episode evidence · {episodes['status']} · count {episodes.get('episode_count', 'unknown')}"
+                )
+            if "compute_usage" in data:
+                usage = data["compute_usage"]
+                print(
+                    f"Final usage · {usage['elapsed_seconds']}s · RPC calls {usage['rpc_calls']}"
+                )
             print(f"{data['next_action']} · {data['guidance']}")
         return
     if args.action == "import-v3":
@@ -1183,6 +1220,8 @@ def handle(args):
             print("Final conflict · " + result["final_conflict"])
         return
 
+    if (folder / "study.json").is_symlink():
+        raise ValueError("Supply a local training/study.json")
     study = read(folder / "study.json")
     check(study)
     if args.action != "report":
@@ -1194,6 +1233,21 @@ def handle(args):
     if trainer == DEMO.read_bytes() and not study["synthetic"]:
         raise ValueError("Synthetic trainer requires synthetic=true")
     study_id = sha256(encode(study) + trainer).hexdigest()[:16]
+    if args.action == "prepare-v3":
+        from training.prepare_v3 import prepare
+
+        data = prepare(project, study, study_id, trainer, method, args)
+        if args.json:
+            print(json.dumps(data, allow_nan=False))
+        else:
+            print(f"Native draft · {data['task_dir']}/task.md")
+            print("Preview · " + shlex.join(data["preview_command"]))
+            if "native_preview" in data:
+                print(data["native_preview"])
+            print(
+                "Review data, evaluator, baseline and compute before any search. No run started."
+            )
+        return
     root = folder / "runs" / study_id
     if root.parent.is_symlink() or root.is_symlink():
         raise ValueError("Preserving linked run directory")

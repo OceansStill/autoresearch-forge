@@ -30,7 +30,7 @@ The overview keeps both operations, assumptions and predictions visible. Use dis
 
 Use `--candidate retain` on `evidence spark` or `evidence review` to link a native record. With `step --candidate retain`, follow the printed paths in `handoffs/candidates/retain/` from proposal through decision. The question, early discovery notes, Atlas readings and Wiki remain shared. After a replan, both `step` and `doctor` check the selected branch for inherited notes. Revising one branch leaves other branches' warnings in place.
 
-With no name, steps show the latest Spark and review for each candidate and up to three recent current lessons per candidate. Active corrections, replacements and contradictions remain visible even after newer notes arrive. A warning identifies a changed latest lesson. Earlier unlabelled Spark runs remain visible by run directory. Use `evidence list` to inspect every version.
+With no name, steps show the latest Spark and review for each candidate and up to three recent current lessons per candidate. Active corrections, replacements and contradictions remain visible even after newer notes arrive. The summary identifies the latest changed lesson and keeps pending reviews and objections visible when newer notes arrive. Earlier unlabelled Spark runs remain visible by run directory. Use `evidence list` to inspect every version.
 
 ### Attribute a training comparison
 
@@ -80,6 +80,10 @@ For example, `integrity=pass · acceptance=provisional · claims=C1 supported, C
 
 When a lesson cites `EXPERIMENT_AUDIT.json`, an ARIS review receipt or an input bound to a registered review, the Spark brief, shared material and local export carry the integrity status, acceptance, claim IDs and impacts, family comparison and input binding. A later review of the same files can add warnings to an existing lesson. Forge labels unresolved reviews `audit_limited` and excludes these lessons from repeated-failure counts. Raw claim text and review notes stay local. Review the original audit before using the revision.
 
+For example, suppose an audit finds claim C1 unsupported after a lesson and its follow-up have already been recorded. Both now carry that judgment. If the contract changes, both become unavailable for Spark, export and new derivations. Restoring the original inputs restores the link. To work under a revised contract, check the audit, register the review again and record a fresh lesson. A new receipt leaves earlier bindings intact.
+
+Forge matches reviewed files by project path and content hash within the same question and workflow. A different path with identical bytes gets a `source_check` reminder and cannot count towards a pivot. Verify its origin before treating it as an independent observation. The reminder carries the review ID without transferring the judgment.
+
 ## Change a prediction or control
 
 Use one `--source` per measured comparison. The example below is a hypothetical study. Replace both paths, scope and conclusions with your actual records. The paths may also point to local [training reports](training.md) under `training/runs/STUDY_ID/report.json` or a local v3 index in `training/imports/`.
@@ -108,6 +112,16 @@ Forge records a source type for each input. A plain note is a `researcher_note`.
 Use `evidence learn --synthetic` for demonstrations, especially when their format is ambiguous. Forge also recognizes JSON `"synthetic": true`, Markdown front matter such as `synthetic: true`, and explicit fixture labels such as a heading `# Synthetic fixture`. A marked source keeps the entire lesson local, including when mixed with real observations. Forge checks older lessons against their original files in memory and preserves their ledger IDs. Automatic detection cannot identify every unmarked simulation.
 
 For Arena, a single fixture group in a report makes the whole report synthetic. Forge checks paired verdicts and other round files against the original conditions. A detached paired verdict with unknown provenance stays local. To cite a prior lesson, pass `--source research-wiki/forge/LESSON_ID.json`. The new record carries its parent's scope, limits, audit summaries and underlying file hashes. A `derived` record cannot supply another independent failure. Editing the original measurement invalidates all dependent lessons.
+
+## Find a question across earlier observations
+
+Suppose one note suggests matching update size and a later one suggests matching direction. On the same validation inputs, can two updates with identical norms and opposite directions separate the predictions? Write down the expected outcome for each account before testing.
+
+Use the same `--claim-id` and scope when the notes concern the same prediction. Run `python3 forge.py step "$project" directions --json` or use `decision`. Forge searches beyond the recent summaries and proposes up to one extra comparison per candidate. Each suggestion in `next_questions` names both lesson IDs. It leaves the plan and Spark materials unchanged.
+
+- For distinct researcher notes, check comparable measurements first. The question asks for one input where the revisions predict different outcomes. Different file hashes alone cannot establish independent observations or scientific disagreement.
+- For two complete validation studies, `studies` gives both IDs. A difference in the comparison conditions produces a `reconcile` question with `differing_conditions`. Inspect the original studies to separate data order, compute and tuning when the training grid differs. Matching conditions allow a `deepen` question within the recorded learning window.
+- The comparison keeps candidates, scopes, claims and kinds of evidence separate. Derived records, disputed seeds, incomplete comparisons and unresolved restrictions cannot supply a pair. The comparison alone never triggers a pivot.
 
 ## When two changes miss a prediction
 
@@ -148,6 +162,8 @@ python3 forge.py step "$project" decision --json
 | `supersede` | Replaces the earlier records with a revised analysis. Use a fresh claim ID or narrower scope for unrelated tests. |
 
 The last three relations require an existing current claim. A fixture cannot contradict or replace research evidence. Corrections and replacements record the affected lesson IDs in `targets`. The ledger retains the original entries as `superseded`, excludes them from reminders and blocks their reuse in Spark and exports. Their descendants become stale. A changed replacement does not revive a withdrawn measurement. The researcher chooses the relation and checks its scientific scope.
+
+If an objection changes on disk, the summary retains the conflict and identifies the stale receipt even after unrelated notes arrive. The original observations can still be inspected. Spark, export and derived lessons require resolving the pending conflict. Restore the original material or record a verified correction or replacement against the same claim. An active objection and its sources also follow earlier lessons into Spark, including through parent lessons.
 
 ## Keep local provenance and explicitly share selected lessons
 

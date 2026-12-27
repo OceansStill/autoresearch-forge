@@ -1,12 +1,12 @@
 # ![AutoResearch Forge](docs/assets/forge-banner.webp)
 
-**v3.7.0 · Choose skills for a research question and combine them across plugins in the same step.**
+**v3.8.0 · Choose skills for a research question and combine them across plugins in the same step.**
 
 [中文说明](README.zh-CN.md) · [Idea Spark](#idea-spark) · [Forge Atlas](#forge-atlas) · [Workflow design sources](#workflow-design-sources) · [Research workflow](#research-workflow) · [Install](#build-and-install) · [Try a project](#try-a-project) · [Changes](CHANGELOG.md) · [Cite Forge](CITATION.cff) · [BibTeX](references.bib) · [Credits](NOTICE.md) · [Licensing](LICENSE.md)
 
 Suppose an optimizer wins early in training and falls behind later. What would distinguish a better update rule from a learning rate that simply suits the first few steps? Forge gives Codex tools to develop competing explanations, check related work, design a matched test and remember what the result actually showed.
 
-**New in v3.7**　An early miss might call for more training. Repeated misses under comparable conditions might warrant a new premise. Forge links [follow-up questions to the evidence](docs/discovery.md#directions-after-new-evidence), supports [small tensor checks for custom operations](docs/training.md#try-a-custom-operation) and prepares [blind comparisons of how six workflows respond to a new observation](docs/comparison.md).
+**New in v3.8**　[Refine promising branches independently](docs/spark.md#refine-independent-proposals), test a joint prediction or choose a deeper technical review. [Preview a native Scientist v3 search](docs/training.md#prepare-an-architecture-or-optimizer-search) from a matched study. [Paired reviews](docs/comparison.md) now check copies of both author dispatches.
 
 ## Skill sources
 
@@ -118,9 +118,12 @@ flowchart TD
     P --> T["Idea Spark<br/>Theory"]
     P --> S["Idea Spark<br/>Architecture"]
     P --> L["Idea Spark<br/>Learning dynamics"]
-    T --> D["Derive and compare mechanisms"]
-    S --> D
-    L --> D
+    T --> V["Refine each branch independently<br/>Keep the earlier prediction"]
+    S --> V
+    L --> V
+    V --> D["Derive and compare mechanisms"]
+    D -.->|Test an interaction| J["Compare each operation alone<br/>and both together"]
+    J --> R
     D --> R["ARIS novelty check and review"]
     R --> F["Authorized training and validation<br/>Test the predicted learning window"]
     F -.-> W
@@ -129,7 +132,9 @@ flowchart TD
     class T,S,L spark
 ```
 
-The three premises are examples. `spark prepare` creates local briefs, `spark start` initializes one native run and `spark next` returns the current instruction for its host. `spark status` distinguishes preparation, generated artifacts, failed validation and proposal evidence. `spark synthesize` shows the sources for comparing predictions. A model still needs to carry out the native steps. For diagnosis alone, keep the focus on the explanation.
+The three premises are examples. Record an unverified operation, control and prediction with `spark draft`. Revise selected branches with `spark refine`. If the interaction predicts a distinct outcome, prepare a joint proposal with `spark combine`. Use `--depth experiment` on a selected round to request a native technical review.
+
+`spark prepare` creates local briefs, `spark start` initializes one native run and `spark next` returns the current instruction for its host. `spark status` distinguishes preparation, generated artifacts, failed validation and proposal evidence. `spark synthesize` shows the sources for comparing predictions. A model still needs to carry out the native steps. For diagnosis alone, keep the focus on the explanation.
 
 [Run the example and replay historical problems](docs/spark.md) · [Microsoft's mechanism guidance](https://github.com/microsoft/ResearchStudio/blob/e1aa159942687f5828b935eace36c02fb64ad7f3/ResearchStudio-Idea/skills/idea_spark/SKILL.md#L58-L80) · [Compare training windows](docs/training.md)
 
@@ -310,7 +315,7 @@ python3 forge.py doctor ../architecture-study --stage design
 - Native skills belong to an authorized application session or campaign phase. The entrypoint identifies the host. Forge never launches a campaign to access an internal skill or synchronizes private histories. If the optional runtime is missing, follow the setup below or use `--use evidence=aris:research-lit` in this example.
 - Start `codex` in `../architecture-study` and try “Follow forge-plan.json for design only. Match training budgets and propose an ablation that distinguishes mechanisms. Stop before training.” The project ignores all files in Git by default. Review the actual contents before sharing.
 
-**Migrating an existing project.** `status` reads v2, v3.0, v3.1, v3.2, v3.3, v3.4, v3.5 and v3.6 projects. `replan PROJECT --workflow auto` adopts current defaults and backs up the original stock guide. Review local skill selections first. Custom v3 guides remain in place. Projects with a custom guide and no plan require a manual merge. New projects include the read-only ARIS fanout role.
+**Migrating an existing project.** `status` reads v2, v3.0, v3.1, v3.2, v3.3, v3.4, v3.5, v3.6 and v3.7 projects. `replan PROJECT --workflow auto` adopts current defaults and backs up the original stock guide. Review local skill selections first. Custom v3 guides remain in place. Projects with a custom guide and no plan require a manual merge. New projects include the read-only ARIS fanout role.
 
 ## Runtime setup
 

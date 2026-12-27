@@ -73,9 +73,15 @@ def main(run, final_dir=None):
     result = verify_final_manifest(
         paths.final_dir, task_dir=paths.task_dir, program_dir=program
     )
+    # Schema 3 binds the episode metadata to the results tree and checks the
+    # host usage against the task budget. Older schemas make neither claim.
+    summary = {}
+    if result["schema_version"] == 3:
+        summary = {k: result[k] for k in ("evaluation_evidence", "compute_usage")}
     print(
         json.dumps(
             {
+                **summary,
                 "reported_search_outcome": outcome,
                 "final_evaluation": "qualified"
                 if result["correct"]

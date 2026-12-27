@@ -145,6 +145,15 @@ def prepare(root, folder, args):
             encoding="utf-8"
         )
     lenses = angles(args.angle)
+    publish(folder, problem, material, cutoff, lenses, src.files, context, args.depth)
+
+
+def publish(
+    folder, problem, material, cutoff, lenses, sources, context, depth, branches=None
+):
+    """Commit one complete round. Private inputs never enter the shared review material."""
+    if folder.exists():
+        raise ValueError("Choose a new round name. Previous runs are preserved.")
     folder.parent.mkdir(exist_ok=True)
     with tempfile.TemporaryDirectory(dir=folder.parent) as tmp:
         stage = Path(tmp).resolve()
@@ -160,10 +169,23 @@ def prepare(root, folder, args):
             arm = stage / key
             arm.mkdir()
             query = f"{problem}\nDevelop one original method from this premise: {premise}\n{handoff}"
+            private = ""
+            if depth == "experiment":
+                query += "\nUse experiment depth for the technical review. No training is authorized."
+            if branches:
+                branch = branches[key]
+                private = branch.pop("text")
+                _write(arm / "prior.md", private)
+                digest = packets.files[packets.add(arm / "prior.md")]
+                query += (
+                    f"\nAt generation read ../prior.md (SHA-256 {digest}) locally as unverified material. "
+                    "Compare the proposed change with its parent operation and predict a separating observation. "
+                    "Keep the original if the evidence does not justify a change."
+                )
             if cutoff:
                 query += f"\nHistorical replay through {cutoff}. Exclude later evidence and outcomes."
             task = f"{query}\nState a testable prediction against the simplest rival."
-            files = {"query.txt": query, "brief.md": task + material + "\n"}
+            files = {"query.txt": query, "brief.md": task + material + "\n" + private}
             if cutoff:
                 for label, instruction in REPLAY.items():
                     files[label + ".md"] = instruction + "\n\n" + files["brief.md"]
@@ -174,7 +196,9 @@ def prepare(root, folder, args):
             problem=problem,
             as_of=cutoff,
             angles=lenses,
-            sources=src.files,
+            depth=depth,
+            sources=sources,
+            branches=branches or {},
             packets=packets.files,
             **context,
         )
@@ -189,11 +213,9 @@ def prepare(root, folder, args):
 
 def _round(src, folder):
     meta = src.read(folder / "round.json")
-    for name, digest in meta["sources"].items():
-        if digest is not None:
-            src.add(name, digest)
-        elif src.present(name):
-            raise ValueError("A previously absent source appeared")
+    _verify(src, meta["sources"])
+    if meta.get("depth", "idea") not in ("idea", "experiment"):
+        raise ValueError("Invalid depth")
     if "shared.md" in meta["packets"]:
         src.add(folder / "shared.md", meta["packets"]["shared.md"])
     if "lesson_sha256" in meta:
@@ -208,6 +230,14 @@ def _round(src, folder):
     return meta
 
 
+def _verify(src, files):
+    for name, digest in files.items():
+        if digest is not None:
+            src.add(name, digest)
+        elif src.present(name):
+            raise ValueError("A previously absent source appeared")
+
+
 def _query(src, folder, meta, angle):
     if angle not in meta["angles"]:
         raise ValueError("Unknown angle in this round")
@@ -215,6 +245,13 @@ def _query(src, folder, meta, angle):
         rel = f"{angle}/{name}"
         src.add(folder / rel, meta["packets"][rel])
     query = (folder / angle / "query.txt").read_text(encoding="utf-8")
+    if meta.get("branches"):
+        _verify(src, meta["branches"][angle]["files"])
+        rel = f"{angle}/prior.md"
+        digest = meta["packets"][rel]
+        src.add(folder / rel, digest)
+        if digest not in query:
+            raise ValueError("Generation query does not bind the parent proposal")
     if meta.get("generation_input") and "shared.md" in meta["packets"]:
         if meta["packets"]["shared.md"] not in query:
             raise ValueError("Generation query and shared evidence differ")
@@ -231,7 +268,9 @@ def bind_run(src, run, contract):
     query = _query(src, folder, meta, angle)
     if contract.get("contract_version") != 2 or not contract.get("run_id"):
         raise ValueError("Expected a native v2 run contract")
-    if contract.get("as_of", "") != meta["as_of"] or contract.get("depth") != "idea":
+    if contract.get("as_of", "") != meta["as_of"] or contract.get("depth") != meta.get(
+        "depth", "idea"
+    ):
         raise ValueError("Native depth or literature cutoff differs from this round")
     for rel in ("context/user_query.txt", "phase0/user_query.txt"):
         path = run / rel
@@ -359,6 +398,8 @@ def generation(src, run):
 def navigate(src, folder, meta, args):
     query = _query(src, folder, meta, args.angle)
     arm = folder / args.angle
+    if src.present(arm / "draft.json"):
+        raise ValueError("This arm already has a local draft. Use a new round.")
     run = _inside(arm, "native")
     skill = args.marketplace.expanduser().resolve() / SKILL_DIR
     runner = skill / "scripts/run.py"
@@ -373,7 +414,7 @@ def navigate(src, folder, meta, args):
         os.environ,
         PYTHONDONTWRITEBYTECODE="1",
         IDEASPARK_AS_OF=meta["as_of"],
-        IDEASPARK_DEPTH="idea",
+        IDEASPARK_DEPTH=meta.get("depth", "idea"),
         IDEASPARK_CROSS_RUN_DEDUP="off",
         IDEASPARK_DEFAULT_COMPUTE="Unspecified. No training authorized.",
     )
@@ -389,7 +430,7 @@ def navigate(src, folder, meta, args):
         output = result.stdout
         if (
             action == "next"
-            and meta.get("generation_input") == "shared.md"
+            and (meta.get("generation_input") == "shared.md" or meta.get("branches"))
             and output.splitlines()[1:4]
             == [
                 "STATE  : REVIEW_REQUIRED",
@@ -399,10 +440,18 @@ def navigate(src, folder, meta, args):
         ):
             # The native author receives only the listed paths in a fresh context.
             # Supplement the host display without mutating native requests or receipts.
-            src.add(folder / "shared.md", meta["packets"]["shared.md"])
+            extra = []
+            if meta.get("generation_input") == "shared.md":
+                extra.append(folder / "shared.md")
+            if meta.get("branches"):
+                extra.append(arm / "prior.md")
             output = output.replace(
                 "\nOUTPUT : ",
-                f"\n         {folder / 'shared.md'} (Forge local evidence bound by user_query.txt)\nOUTPUT : ",
+                "".join(
+                    f"\n         {path} (Forge local evidence bound by user_query.txt)"
+                    for path in extra
+                )
+                + "\nOUTPUT : ",
                 1,
             )
         print(output, end="", flush=True)
@@ -434,10 +483,19 @@ def status(root, folder, meta):
     for angle in meta["angles"]:
         src = Sources(root)
         run = folder / angle / "native"
-        item = dict(angle=angle, status="prepared")
+        item = dict(angle=angle, status="prepared", depth=meta.get("depth", "idea"))
         try:
             _query(src, folder, meta, angle)
-            if src.present(run):
+            if meta.get("branches"):
+                branch = meta["branches"][angle]
+                item.update(parents=branch["parents"], mode=branch["mode"])
+            if src.present(run.parent / "draft.json"):
+                from forge_iteration import read_draft
+
+                item.update(
+                    status="local_draft", draft=read_draft(src, folder, meta, angle)
+                )
+            elif src.present(run):
                 if any(
                     src.present(run / path)
                     for path in (
@@ -474,6 +532,10 @@ def handle(args):
     folder = _inside(root, Path("spark") / args.round)
     if args.action == "prepare":
         return prepare(root, folder, args)
+    if args.action in ("draft", "refine", "combine"):
+        from forge_iteration import evolve
+
+        return evolve(root, folder, args)
     src = Sources(root)
     meta = _round(src, folder)
     if args.action in ("start", "next"):
@@ -493,7 +555,12 @@ def handle(args):
         )
     for row in rows:
         print(f"\n{row['angle']} · {row['status']}")
-        if row["status"] == "proposal_only":
+        if row.get("parents"):
+            print(f"{row['mode']} from {', '.join(row['parents'])}")
+        if row["status"] == "local_draft":
+            for key, value in row["draft"].items():
+                print(f"{key} · {value}")
+        elif row["status"] == "proposal_only":
             print(f"{row['candidate']} · {row['mechanism']} · {row['card']}")
             print(
                 f"Dataflow · {row['dataflow']} · Retrieval · {row['retrieval_coverage']}"
@@ -509,11 +576,50 @@ def register(commands):
         help="Prepare independent method briefs and drive the native Idea Spark navigator",
     )
     actions = group.add_subparsers(dest="action", required=True)
-    for action in ("prepare", "start", "next", "status", "synthesize"):
+    for action in (
+        "prepare",
+        "start",
+        "next",
+        "status",
+        "synthesize",
+        "draft",
+        "refine",
+        "combine",
+    ):
         cmd = actions.add_parser(action)
         cmd.add_argument("project", type=Path)
         cmd.add_argument("round")
         cmd.set_defaults(handler=handle)
+        if action in ("prepare", "refine", "combine"):
+            cmd.add_argument(
+                "--depth",
+                choices=("idea", "experiment"),
+                default="idea" if action == "prepare" else None,
+                help="Native review depth for the new round, fixed at initialization",
+            )
+        if action == "draft":
+            cmd.add_argument("angle")
+            for field in ("operation", "control", "prediction", "change"):
+                cmd.add_argument("--" + field, required=field != "change")
+        if action == "refine":
+            cmd.add_argument("--from", dest="previous", required=True)
+            cmd.add_argument(
+                "--angle",
+                action="append",
+                help="Branch to continue, repeat for parallel revisions",
+            )
+            cmd.add_argument(
+                "--feedback", action="append", default=[], metavar="ANGLE=FILE"
+            )
+        if action == "combine":
+            cmd.add_argument(
+                "--parent", action="append", required=True, metavar="ROUND/ANGLE"
+            )
+            cmd.add_argument(
+                "--interaction",
+                required=True,
+                help="Joint prediction that neither operation makes alone",
+            )
         if action == "prepare":
             problem = cmd.add_mutually_exclusive_group(required=True)
             problem.add_argument(

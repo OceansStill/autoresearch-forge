@@ -17,6 +17,28 @@ def digest(path):
     return h.hexdigest()
 
 
+def check_signature(source, entry, filename):
+    """Catch obvious interface errors at setup without importing candidate code."""
+    tree = ast.parse(source, filename=filename)
+    compile(tree, filename, "exec")
+    definitions = [
+        node
+        for node in tree.body
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))
+        and node.name == entry
+    ]
+    if not definitions or not isinstance(definitions[-1], ast.FunctionDef):
+        raise ValueError(f"Define {entry} in the selected implementation")
+    args = definitions[-1].args
+    positional = len(args.posonlyargs) + len(args.args)
+    if (
+        positional - len(args.defaults) > 2
+        or (positional < 2 and args.vararg is None)
+        or None in args.kw_defaults
+    ):
+        raise ValueError(f"{entry} must accept two positional arguments")
+
+
 def configure():
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
     from forge_training import add_window_argument, check_window, project_context
@@ -138,14 +160,9 @@ def configure():
         source = path.read_bytes()
         entry = "combine" if kind == "architecture" else "make_optimizer"
         try:
-            tree = ast.parse(source, filename=path.name)
+            check_signature(source, entry, path.name)
         except (SyntaxError, ValueError) as error:
             parser.error(str(error))
-        if not any(
-            isinstance(node, ast.FunctionDef) and node.name == entry
-            for node in tree.body
-        ):
-            parser.error(f"Define {entry} in the selected implementation")
         fingerprint = sha256(source).hexdigest()
         study["implementation_sha256"] = fingerprint
         study["source_revision"] = f"forge-byte-lm-v2:{fingerprint}"
@@ -171,6 +188,30 @@ def load_implementation(path, expected):
     namespace = {"__name__": "forge_candidate", "__file__": str(path)}
     exec(compile(source, str(path), "exec"), namespace)
     return namespace
+
+
+def checked_combine(combine, a, b):
+    import torch
+
+    output = combine(a, b)
+    if (
+        not isinstance(output, torch.Tensor)
+        or output.shape != a.shape
+        or output.device != a.device
+        or output.dtype != a.dtype
+    ):
+        raise ValueError("combine must preserve shape, device and dtype")
+    return output
+
+
+def checked_optimizer(factory, params, lr):
+    opt = factory(params, lr)
+    for name in ("zero_grad", "step", "state_dict"):
+        if not callable(getattr(opt, name, None)):
+            raise ValueError(
+                f"make_optimizer must return an optimizer supporting {name}()"
+            )
+    return opt
 
 
 def train(request):
@@ -218,7 +259,7 @@ def train(request):
             x = x + self.out(h.transpose(1, 2).reshape(b, t, width))
             a, b = self.ff(x).chunk(2, dim=-1)
             if custom and branch == "candidate":
-                return x + self.down(method["combine"](a, b))
+                return x + self.down(checked_combine(method["combine"], a, b))
             signal = F.gelu(a) if branch == "baseline" else F.silu(a)
             return x + self.down(signal * b if branch == "candidate" else signal + b)
 
@@ -246,7 +287,7 @@ def train(request):
     params = list(model.parameters())
     lr = opts["lr"]
     if custom and job["kind"] == "optimizer" and job["variant"] != "baseline":
-        opt = method["make_optimizer"](params, lr)
+        opt = checked_optimizer(method["make_optimizer"], params, lr)
     else:
         opt = torch.optim.Adam(params, lr=lr)
     use_sgd = job["kind"] == "optimizer" and job["variant"] != "candidate"

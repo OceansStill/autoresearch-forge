@@ -67,12 +67,14 @@ python3 training/causal_lm.py "$project" --train data/train.bin \
   --candidate retain --implementation method.py --learning-window 500 1000
 python3 forge.py train plan "$project" --json
 # Execute only reviewed code, with a local PyTorch environment.
-python3 training/probe.py "$project"
+python3 training/probe.py "$project" --strict
 ```
 
 Setup reads the source without executing it. The study copies it to `training/candidate.py`. The snapshot, trial requests, receipts and report carry its SHA-256 digest. Changing the original file does not change the study. Configure a fresh study for a revision. Pin any imported dependencies separately. Probe and run execute the supplied Python with the invoking user's permissions. Use only trusted code. The harness does not give the operation holdout data or sandbox it.
 
-The probe uses fixed CPU tensors only. For architectures it reports a difference from the additive SiLU control, gradient paths and whether changing the last position altered earlier outputs. For optimizers it compares two updates with SGD rescaled to each step norm. A nonzero difference shows a separating example. A zero difference on these inputs leaves other inputs open. Neither outcome proves broad causality, novelty or training quality.
+For example, a gate that normalizes channels with LayerNorm and then averages over the sequence can read future tokens. Adding the same number to every channel can hide this effect. The CPU probe replaces suffixes with fresh random channels, changing each input separately. It checks five prefix lengths across sequences of length 3 and 7 with gradients on and off, replaying the CPU random state. Inspect the 20 comparisons in `prefix_checks`. With `--strict`, observed future dependence prints the JSON report and returns exit code 1. The original command without the flag still reports the finding. Training does not run the probe automatically.
+
+Setup checks the two-argument interface without importing the file. The architecture probe checks repeatability, shape, device, dtype, finite values and gradients. It reports the gradient paths and a difference from the additive SiLU control. The optimizer probe checks the interface, gradient clearing and two finite updates against SGD rescaled to each step norm. The probes use the first tuning slot. They can identify a counterexample on these inputs. Passing leaves other shapes, inputs, training states and devices untested.
 
 ## Connect a trainer
 
@@ -162,6 +164,23 @@ Within-slot comparisons stop at the first unsupported horizon. If each slot is i
 
 Use the [native runtime](../adapters/agentic-scientist-v3/INSTALL.md) for task setup, baseline validation, investigation, ablations and sealed final evaluation. For existing GPU training code, supply a runnable task scaffold and evaluator with the authorized resource limits. Keep the search score separate from the final metric. Point Forge at one exact run directory containing the run-local `task/` and `investigation/`. It never picks the latest run for you.
 
+### Prepare an architecture or optimizer search
+
+From a configured study with a trainer, prepare the native task and optionally check the actual pipeline configuration. The first command works offline without the native runtime.
+
+```bash
+python3 forge.py train prepare-v3 PROJECT --cycles 2 --json
+python3 forge.py train prepare-v3 PROJECT --cycles 2 --preview --json
+```
+
+Forge writes `training/v3/ID/task/task.md` and a sibling `training/v3/ID/handoff.json`. The native drafting phase accepts this single-file task. The handoff binds the question, study ID, trainer digest, task digest, pinned revision, proposed run directory and cycle limit. Repeating the command checks the same files and preserves edits. A changed study or budget gets a separate directory.
+
+The brief includes the question, candidate hypothesis when bound, comparison grid, learning window and validation scoring rule. For a loss, the proposed search score is the negative mean across seeds at the last horizon, taking the best tuning slot under equal budgets. Check that this rule fits the research objective. A missing endpoint stays visible in `planned_window_coverage`. The cycle limit covers ideas. Set resource and evaluation budgets separately before launch.
+
+Forge omits data files, split locations, trainer source and results. Add `--include-method` to embed the frozen custom operation as text. Review the brief for private information in the question, tuning settings, descriptions or source before any external use.
+
+`--preview` invokes the pinned `agsci run --dry-run` for task drafting, investigation and ablations only. It checks the resolved phases, run directory and cycle limit in the native events. No agent, container, training or sealed evaluation runs. A successful preview leaves the status at `draft`. It checks the configuration only. Use native `setup-task` to supply approved resources, review the editable program, build a task-specific evaluator and check the baseline before authorizing `run-campaign`. Native drafting is experimental, especially for complex training tasks. If you adapt the task, keep a separate working copy and review the updated launch paths. Use the actual run directory for subsequent checks.
+
 ### Inspect or recover an existing run
 
 Suppose the job log ends during investigation. Inspect the same run before deciding whether it can resume.
@@ -210,3 +229,5 @@ python3 forge.py train import-v3 PROJECT RUN_DIR --verify-final
 The first command indexes the run-local task, investigation receipt and matching best-program manifest. It records available attempt history, fallback selection, invocation and final manifest under `training/imports/`. A run with no sign of final evaluation stays unmeasured. A retained invocation alone counts as incomplete. An indexed manifest stays unverified. A fallback selection after a search without a winner retains the original search outcome.
 
 The second command requires a clean, pinned native runtime and an existing sealed result. It calls the upstream completion, frozen-program and final-manifest verifiers, checking the task, evaluator, program and results. It records the native qualification outcome and reported final metrics only on successful verification. It does not launch or re-run the evaluator. Native qualification applies only to the declared task. Review the scientific claim separately.
+
+For schema 3, verified imports and `campaign --check-native` retain `evaluation_evidence` and `compute_usage`. The former reports episode availability, count and digest when present. The latter gives final evaluation elapsed time, RPC calls and limits. These figures cover the final evaluation alone. An unavailable episode record can still accompany a qualified outcome. Campaign checks keep sealed scores hidden. Older schemas omit both fields. Reimport a previously verified schema 3 run to refresh the index with these summaries.

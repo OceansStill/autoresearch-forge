@@ -35,7 +35,7 @@ python3 forge.py spark start "$p" first theory
 python3 forge.py spark next "$p" first theory
 ```
 
-`start` calls the upstream navigator, performs local `quality_init` at idea depth and shows the next native instruction. `next` reads the current state. Both use the configured ResearchStudio interpreter when installed. Neither executes a returned shell command, calls a model or performs a literature search. Preserve the native exit status, including handshakes 10 and 11. Follow the [native skill](https://github.com/microsoft/ResearchStudio/blob/e1aa159942687f5828b935eace36c02fb64ad7f3/ResearchStudio-Idea/skills/idea_spark/SKILL.md) and its host runbook. Read complete instructions, inspect commands and pass arguments as data. Keep selection and generation in the same context as upstream requires. Use separate fresh contexts for authoring and review. Stop at the user's scope and report missing tools or evidence.
+`start` calls the upstream navigator, performs local `quality_init` at the chosen depth and shows the next native instruction. `next` reads the current state. Both use the configured ResearchStudio interpreter when installed. Neither executes a returned shell command, calls a model or performs a literature search. Preserve the native exit status, including handshakes 10 and 11. Follow the [native skill](https://github.com/microsoft/ResearchStudio/blob/e1aa159942687f5828b935eace36c02fb64ad7f3/ResearchStudio-Idea/skills/idea_spark/SKILL.md) and its host runbook. Read complete instructions, inspect commands and pass arguments as data. Keep selection and generation in the same context as upstream requires. Use separate fresh contexts for authoring and review. Stop at the user's scope and report missing tools or evidence.
 
 For a round with `--atlas`, `--lesson` or `--source`, keep using `spark next` through generation. It adds the checked `shared.md` path to the generation author's input list. Give that author access to the file locally. Direct upstream navigation omits this Forge addition. The native request and receipt keep their original format. The receipt binds the shared packet indirectly through the SHA-256 recorded in `phase0/user_query.txt`. File hashes establish which version was supplied. They cannot show whether the author read or used it.
 
@@ -62,6 +62,56 @@ Use the same trusted `FORGE_MARKETPLACE` directory for navigation, status and ev
 `synthesize` lists the evidence from every angle and gives the host a synthesis task. It does not write a derivation or rank candidates. For each proposal, identify the new object, who produces and consumes it, what its removal changes and where a simpler method would disagree. See the upstream [mechanism guidance](https://github.com/microsoft/ResearchStudio/blob/e1aa159942687f5828b935eace36c02fb64ad7f3/ResearchStudio-Idea/skills/idea_spark/SKILL.md#L58-L80) and [selection logic](https://github.com/microsoft/ResearchStudio/blob/e1aa159942687f5828b935eace36c02fb64ad7f3/ResearchStudio-Idea/skills/idea_spark/references/system-prompts/ideate_select.txt#L63-L74).
 
 Use ARIS for derivation and novelty assessment. Keep incompatible accounts separate and reference the exact candidate. Only combine operations when the derivation predicts something neither achieves alone. For learning-dependent predictions, [declare a learning window](training.md) before testing. A short pilot can leave the effect unresolved. Carry observed results and limitations into the Wiki.
+
+## Refine independent proposals
+
+Suppose one author predicts that preserving the sign of an update protects a correct answer. A second argues that matching its norm is enough. First write each proposal independently. A local draft is a record of an unverified hypothesis. It has no native validation, novelty or experimental status. In a fresh round, each branch can hold one local draft or one native run. A native parent must have a checked proposal card. Failed and unfinished native outcomes remain available for diagnosis.
+
+The commands below continue the `first` example above using local drafts. They require no native model or retrieval.
+
+```bash
+python3 forge.py spark draft "$p" first theory \
+  --operation "Project updates onto the current state's tangent plane" \
+  --control "Rescale the unprojected update to the same norm" \
+  --prediction "Protection should concentrate on large radial updates"
+python3 forge.py spark draft "$p" first learning \
+  --operation "Remove radial gradient components at each optimizer step" \
+  --control "Rescale the unrestricted optimizer step" \
+  --prediction "The effect should emerge during training and persist with the projector disabled"
+python3 forge.py spark refine "$p" second --from first --angle theory --angle learning
+python3 forge.py spark status "$p" second
+```
+
+Use `--angle` to select ready parents. Omitting it requests all angles. Optionally add `--feedback theory=handoffs/theory.md` for a branch-specific note. The feedback file must contain only that branch's observations. New feedback is disabled in historical replay. Each author gets the same problem and shared evidence, plus only their own `prior.md` and feedback. Keep authors in separate contexts. Only the common packet goes to a paired reviewer.
+
+Ask what the simplest competitor still explains. State how the proposed operation would behave on a separating input. Keep a justified original prediction if the proposed repair fails. Record the next draft with `--change` describing what changed or why it stayed. Continue selected branches in new rounds without replacing earlier work.
+
+```bash
+python3 forge.py spark draft "$p" second theory \
+  --operation "Suppress only inward radial updates" \
+  --control "Match the norm without changing direction" \
+  --prediction "Outward steps retain their original direction" \
+  --change "Preserve expansion where full projection previously blocked it"
+python3 forge.py spark refine "$p" deep --from second --angle theory --depth experiment
+```
+
+Use `--depth experiment` at preparation or refinement for native Phase 4 implementation tracing, repair and review. Individual runs cannot switch depth. New branches inherit the parent round's depth unless specified otherwise. The default for a first round is `idea`. A deeper review still needs a host to perform the native work. Neither preparing nor starting a round launches training.
+
+## Combine mechanisms
+
+Try a joint operation only when there is a concrete prediction beyond either parent. Select two or more distinct parents with the same fixed question, shared evidence and cutoff. Each can come from a different generation. Textually identical operations are rejected. Review algebraic equivalence yourself.
+
+```bash
+python3 forge.py spark combine "$p" coupled \
+  --parent second/theory --parent first/learning \
+  --interaction "Training changes the fraction of inward updates that the forward rule suppresses"
+python3 forge.py spark synthesize "$p" coupled
+```
+
+The `joint` brief asks for four comparisons at matched cost. Measure the baseline, each operation alone and their combination. Separate an interaction from the sum of two independent gains. Check that the mathematical objects inhabit compatible spaces. Here the forward state and the parameter vector live in different spaces, so a derivation must connect them before training is justified. Leave the branches separate if that link fails.
+
+New rounds bind parent records, queries, the common reading and selected feedback by content. A changed source marks the affected descendant as `incomplete_or_changed`. Inspect the source and use a new round to preserve history. A request to `spark synthesize` provides a comparison task. It cannot guarantee that an author used the inputs or selected a scientifically useful mechanism.
+
 
 ## Replay a historical question
 

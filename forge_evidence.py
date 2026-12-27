@@ -776,7 +776,11 @@ def _lineage(src, event, records):
         if data.get("kind") not in ("review", "learn") or "files" not in data:
             continue
         parent = by_id.get(_digest(data)[:16])
-        if not parent or not _current(src.root, parent):
+        if (
+            not parent
+            or not _current(src.root, parent)
+            or parent.get("_pending_conflicts")
+        ):
             raise ValueError("Select a current parent record from this project")
         bind_lesson(src, parent)
         if parent["kind"] == "review":
@@ -794,24 +798,51 @@ def _lineage(src, event, records):
 
 
 def _link_reviews(src, event, records):
-    """A registered review follows the files it audited, even on a later import."""
-    sources = set(src.files) - {"question.md"}
+    """Replay links by path and version, including the first review registered later."""
+    sources = {k: src.files[k] for k in event["sources"]}
+    matches = {}
+    copies = set(event.get("source_checks", []))
     for review in records:
         if review["kind"] != "review" or not review.get("audit"):
             continue
-        audit = review["audit"]
-        inputs = review.get("audited_inputs")
-        if inputs is None and _current(src.root, review):
-            inputs = _read(_inside(src.root, audit)).get("audited_input_hashes", {})
-        if audit not in event.get("sources", []) and not sources.intersection(
-            inputs or ()
+        files = review["files"]
+        if (
+            files.get("question.md") != src.files["question.md"]
+            or review["workflow"] != event["workflow"]
         ):
             continue
+        audit = review["audit"]
+        inputs = review.get("audited_inputs")
+        if inputs is None:
+            # Older receipts omit the input list. Use the recorded file versions
+            # even when the contract or audit can no longer be read.
+            inputs = files.keys() - {"question.md", review["contract"], audit}
+        audited = {k: files[k] for k in inputs if k != "question.md"}
+        if not any(k in sources and sources[k] == files[k] for k in (*audited, audit)):
+            if not set(sources.values()).isdisjoint(audited.values()):
+                copies.add(review["id"])
+            continue
+        # A new lesson can bind a fresh review. Replaying an existing lesson
+        # must retain its original dependency when a file later changes.
+        if "recorded" not in event or review["recorded"] <= event["recorded"]:
+            matches[audit] = review
+        else:
+            matches.setdefault(audit, review)
+    for audit, review in matches.items():
         if not _current(src.root, review):
+            if "id" not in event:
+                raise ValueError(
+                    f"Changed review {review['id']}. Recheck and register the review first."
+                )
+            event.setdefault("_pending_reviews", []).append(review["id"])
             continue
         _bind_record(src, review)
         event["audits"][audit] = _review_fields(review)
+    if copies:
+        event["source_checks"] = sorted(copies)
     limits = set(event["limits"])
+    if copies:
+        limits.add("source_check")
     for review in event["audits"].values():
         limits.update(review.get("limits", []))
         if (
@@ -843,16 +874,15 @@ def _events(root):
     for event in records:
         if event["kind"] == "learn":
             legacy = "parents" not in event or "source_types" not in event
-            later = [r for r in reviews if r["recorded"] > event["recorded"]]
-            if (legacy or later) and _current(root, event):
-                # Never rewrite a historical ledger ID.
+            if (legacy or reviews) and _current(root, event):
+                # Add dependencies in memory only. Never rewrite a historical ID.
                 src = Sources(root)
                 src.files = event["files"]
                 try:
                     if legacy:
                         _lineage(src, event, prior)
-                    if later:
-                        _link_reviews(src, event, later)
+                    if reviews:
+                        _link_reviews(src, event, reviews)
                 except (ValueError, OSError, KeyError):
                     event["_changed_parent"] = True
             event.setdefault("source_types", {})
@@ -862,7 +892,11 @@ def _events(root):
 
 
 def _current(root, event):
-    if event.get("_superseded_by") or event.get("_changed_parent"):
+    if (
+        event.get("_superseded_by")
+        or event.get("_changed_parent")
+        or event.get("_pending_reviews")
+    ):
         return False
     if event["kind"] == "learn" and any("backend" not in run for run in event["runs"]):
         # Old lessons could promote a synthetic trial receipt. Rebind the report.
@@ -944,6 +978,8 @@ def review_summary(review):
 
 def _claim_key(event):
     return (
+        event.get("workflow"),
+        event.get("files", {}).get("question.md"),
         event.get("track"),
         event.get("candidate_record"),
         _phrase(event["scope"]),
@@ -953,11 +989,12 @@ def _claim_key(event):
 
 def _relate(src, event, records):
     """Capture the prior versions in scope, never subsequent measurements."""
+    key = _claim_key(dict(event, files=src.files))
     targets = [
         r["id"]
         for r in records
         if r.get("claim_id")
-        and _claim_key(r) == _claim_key(event)
+        and _claim_key(r) == key
         and _current(src.root, r)
         and LOCAL_ONLY.isdisjoint(r["limits"])
     ]
@@ -970,6 +1007,17 @@ def _relate(src, event, records):
             f"{LEDGER}/{key}.json" in src.files for key in targets
         ):
             raise ValueError("Use the corrected original evidence to replace a claim")
+    if event["relation"] in {"correct", "supersede"}:
+        # An explicit resolution also retires an outstanding stale objection.
+        targets.extend(
+            r["id"]
+            for r in records
+            if r.get("relation") == "contradict"
+            and _claim_key(r) == key
+            and r["id"] not in targets
+            and not r.get("_superseded_by")
+            and LOCAL_ONLY.isdisjoint(r["limits"])
+        )
     event["targets"] = targets
 
 
@@ -985,32 +1033,59 @@ def _apply_relations(root, records):
                 if previous in by_id:
                     by_id[previous]["_superseded_by"] = event["id"]
     claims = {}
+    pending = {}
     for event in records:
         for key in event.get("parents", {}):
             if key not in by_id or not _current(root, by_id[key]):
                 event["_changed_parent"] = True
         if (
-            event.get("claim_id")
-            and _current(root, event)
-            and LOCAL_ONLY.isdisjoint(event["limits"])
+            not event.get("claim_id")
+            or event.get("_superseded_by")
+            or not LOCAL_ONLY.isdisjoint(event["limits"])
         ):
-            claims.setdefault(_claim_key(event), []).append(event)
-    for group in claims.values():
+            continue
+        key = _claim_key(event)
+        if _current(root, event):
+            claims.setdefault(key, []).append(event)
+        elif event.get("relation") == "contradict":
+            pending.setdefault(key, []).append(event["id"])
+    for key, group in claims.items():
         updates = [r for r in group if r.get("relation")]
-        conflict = any(r["relation"] == "contradict" for r in updates)
+        conflict = key in pending or any(r["relation"] == "contradict" for r in updates)
         for event in group:
             if conflict:
                 event["limits"] = sorted(set(event["limits"]) | {"conflict"})
+            if key in pending:
+                event["_pending_conflicts"] = pending[key]
             event["_updates"] = [
-                r for r in updates if event["id"] in r.get("targets", [])
+                {k: r[k] for k in ("id", "relation", "after", "files", "audits")}
+                for r in updates
+                if r["id"] != event["id"]
+                and (
+                    event["id"] in r.get("targets", []) or r["relation"] == "contradict"
+                )
             ]
+    # A child can predate a review or objection to any of its ancestors.
     for event in records:
-        if any(
-            "conflict" in by_id[k]["limits"]
-            for k in event.get("parents", {})
-            if k in by_id
-        ):
-            event["limits"] = sorted(set(event["limits"]) | {"conflict"})
+        for key in event.get("parents", {}):
+            parent = by_id.get(key)
+            if not parent or event.get("_changed_parent"):
+                continue
+            event["limits"] = sorted(set(event["limits"]).union(parent["limits"]))
+            event["audits"].update(parent.get("audits", {}))
+            for name, digest in parent["files"].items():
+                if event["files"].setdefault(name, digest) != digest:
+                    event["_changed_parent"] = True
+            for field in ("_pending_conflicts", "source_checks"):
+                if parent.get(field):
+                    event[field] = sorted(
+                        set(event.get(field, [])).union(parent[field])
+                    )
+            for update in parent.get("_updates", []):
+                if update["id"] != event["id"] and all(
+                    r["id"] != update["id"] for r in event.setdefault("_updates", [])
+                ):
+                    event["_updates"].append(update)
 
 
 def lesson_context(root, event):
@@ -1021,6 +1096,14 @@ def lesson_context(root, event):
         lines.append(
             f"Derived from {key} · {parent['status']} · {parent['scope']}{track}"
         )
+    for key in event.get("source_checks", []):
+        lines.append(
+            f"Check source identity · {key} · same bytes at a different path. Audit scope unconfirmed."
+        )
+    for key in event.get("_pending_conflicts", []):
+        lines.append(
+            f"Changed evidence · conflict {key} pending recheck. Keep the claim open."
+        )
     for review in event.get("audits", {}).values():
         bound = "bound" if review["inputs_bound"] else "unavailable"
         lines.append(f"ARIS {review['id']} · {_judgments(review)} · inputs={bound}")
@@ -1030,10 +1113,12 @@ def lesson_context(root, event):
         lines.append(
             f"Claim {event['claim_id']} · {link}" + (f" · {refs}" if refs else "")
         )
-        for update in event.get("_updates", []):
-            lines.append(
-                f"Related {update['relation']} · {update['id']} · check before reuse"
-            )
+    for update in event.get("_updates", []):
+        lines.append(
+            f"Related {update['relation']} · {update['id']} · check before reuse"
+        )
+        for review in update["audits"].values():
+            lines.append(f"Related review {review['id']} · {_judgments(review)}")
     return "".join(line + "\n" for line in lines)
 
 
@@ -1126,6 +1211,7 @@ def _export(root, args):
     if (
         not event
         or not _current(root, event)
+        or event.get("_pending_conflicts")
         or not LOCAL_ONLY.isdisjoint(event["limits"])
     ):
         raise ValueError("Select a current, non-synthetic lesson ID")
@@ -1148,10 +1234,21 @@ def _export(root, args):
     print(f"Recorded {marker} in {args.store}-memory.md")
 
 
+def _comparison(run):
+    """Use the same comparison boundary for reminders and follow-up questions."""
+    return dict(
+        metric=run.get("metric"),
+        direction=run.get("direction"),
+        window=run.get("learning_window") or run.get("horizons"),
+        **(run.get("conditions") or {}),
+    )
+
+
 def premise_context(root, records, *, pairs=None):
     """Find a pair of scoped misses. Different file names alone are insufficient."""
     groups = {}
     conditions = {}
+    disputed = set()
     contrast = ""
     latest = ""
     for event in records:
@@ -1172,24 +1269,14 @@ def premise_context(root, records, *, pairs=None):
             continue
         if not _current(root, event):
             continue
+        if any(run.get("seed_disagreement") for run in event["runs"]):
+            disputed.add(event["id"])
         claim = (
             ("id", event["claim_id"])
             if "claim_id" in event
             else ("text", _phrase(event["premise"]), _phrase(event["before"]))
         )
-        windows = sorted(
-            {
-                _digest(
-                    [
-                        r.get("metric"),
-                        r.get("direction"),
-                        r.get("learning_window") or r.get("horizons"),
-                        r.get("conditions"),
-                    ]
-                )
-                for r in event["runs"]
-            }
-        )
+        windows = sorted({_digest(_comparison(r)) for r in event["runs"]})
         if len(windows) > 1:
             continue
         if event["runs"] and event["runs"][0].get("conditions"):
@@ -1225,7 +1312,11 @@ def premise_context(root, records, *, pairs=None):
             if pairs is not None:
                 pairs.append((other, event["id"]))
             refs = f"{LEDGER}/{event['id']}.json + {LEDGER}/{other}.json"
-            latest = f"attack-premise · {refs}\n" + PROMPTS["attack-premise"]
+            latest = f"attack-premise · {refs}\n"
+            if {other, event["id"]} & disputed:
+                latest += "Reconcile opposing seed effects before considering a change of premise."
+            else:
+                latest += PROMPTS["attack-premise"]
             for update in event.get("_updates", []):
                 latest += f"\nClaim {event['claim_id']} · {update['relation']} · {update['id']} · {update['after']}"
             if not native and not any(r.get("conditions") for r in event["runs"]):
@@ -1359,17 +1450,21 @@ def _step_entries(root, records, kind):
     result = []
     for batch in groups.values():
         current = list(islice((e for e in reversed(batch) if _current(root, e)), 3))
-        # Corrections and open conflicts remain visible after unrelated notes.
-        result.extend(
-            e
-            for e in batch
-            if e.get("relation") in ("correct", "supersede", "contradict")
-            and e not in current
-            and _current(root, e)
-        )
-        result.extend(reversed(current))
-        if not current or current[0] != batch[-1]:
-            result.append(batch[-1])
+        # Preserve unresolved restrictions even beyond the recent notes.
+        selected = {e["id"] for e in current}
+        selected.add(batch[-1]["id"])
+        for event in batch:
+            if event.get("_superseded_by"):
+                continue
+            if (
+                event.get("relation") in ("correct", "supersede", "contradict")
+                or event.get("_pending_reviews")
+                or event.get("_pending_conflicts")
+                or event.get("source_checks")
+                or (event.get("audits") and not _current(root, event))
+            ):
+                selected.add(event["id"])
+        result.extend(e for e in batch if e["id"] in selected)
     return result
 
 
@@ -1456,6 +1551,17 @@ def step_context(project, stage, candidate=None, *, next_questions=None):
                 ref = f"{event['track']} · {ref}"
             if not _current(root, event):
                 lines.append(f"Changed evidence · {ref}. Recheck before use.")
+                if event.get("relation") == "contradict":
+                    lines.append(
+                        f"Claim {event['claim_id']} · conflict pending recheck."
+                    )
+                if event.get("_pending_reviews") or event.get("audits"):
+                    ids = event.get("_pending_reviews") or [
+                        r["id"] for r in event["audits"].values()
+                    ]
+                    lines.append(
+                        f"Review pending recheck · {', '.join(ids)}. Keep restrictions in place."
+                    )
                 continue
             summary = (
                 review_summary(_review_fields(event))
@@ -1577,6 +1683,7 @@ def _handle(args):
         data.update(track=track, candidate_record=_bind(root, src, track))
     if kind == "learn":
         records = _events(root)
+        data["workflow"] = _read(_inside(root, "forge-plan.json"))["workflow"]
         _lineage(src, data, records)
         if "relation" in data:
             _relate(src, data, records)

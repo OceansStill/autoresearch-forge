@@ -8,7 +8,11 @@ Read `question.md` and the corresponding active step in `forge-plan.json`. Follo
 
 Consult each installed `entrypoint` only for its part of the task. Native paths identify sources inside an authorized EvoScientist session or Agentic Scientist v3 phase. Never launch a host to satisfy a reference. Report missing tools, evidence gaps and actual skill use. Preserve earlier observations and date revisions. Only explicit replanning activates `remaining_stages`.
 
+Separate reports of earlier analyses from the requested task. Use the architecture or optimizer template for a new forward computation or update rule, and mechanism for a requested diagnosis.
+
 For original methods, first identify a consequential question and an observation that separates rival explanations. Keep any preferred solution out of this step. When Idea Spark is active, use `spark prepare` with that question and selected sources. Start each premise in a fresh context with `spark start` and follow the native skill. Read `spark synthesize` to compare actual proposals and limitations. Keep failed cards as diagnostic records. For a diagnostic question alone, stop at the explanation and distinguishing test.
+
+Use `spark draft` for a local hypothesis without a native run. To develop a promising operation, use `spark refine` with a selected angle and its own feedback. Compare the parent, the simplest rival and the revision on a distinguishing case. Use `--depth experiment` only for a selected technical review. For a joint prediction use `spark combine` and test each parent alone. A local draft or a preparation step never certifies novelty, implementation or a model call.
 
 When an observation changes the question, use `step PROJECT directions --atlas ID ID` to compare phenomena. Separate published leads from measurements. For a new design, give `spark prepare` the same IDs and a selected `--lesson ID`. Read the local packet in each isolated context. Explain which observation changed the proposed operation, prediction or simplest control, or why the original prediction stands. Keep preferred answers private. Use paired Arena reviews for two real outputs.
 
@@ -30,4 +34,4 @@ Use the selected output only. Link supporting files. For competing mechanisms, c
 | `research-wiki/` or `handoffs/memory.md` | Scoped evidence and a revised prediction. Verify links. Keep native memory transfers explicit. |
 | `handoffs/writing.md` | Support each claim with a result, proof or citation. |
 
-Use `evidence spark` for native proposals. Bind a study to its candidate with `train init --candidate NAME`. Check exposure in `train report` and inspect native runs with `train campaign`. Read integrity, acceptance and individual claims separately in `evidence review`. Use `evidence learn` for requested archival work. Preserve the limits of shared controls and exclude synthetic fixtures from research conclusions.
+Use `evidence spark` for native proposals. Bind a study to its candidate with `train init --candidate NAME`. Check exposure in `train report` and prepare a native task from a configured study with `train prepare-v3` when requested. Inspect existing runs with `train campaign`. Read integrity, acceptance and individual claims separately in `evidence review`. Use `evidence learn` for requested archival work. Preserve the limits of shared controls and exclude synthetic fixtures from research conclusions.

@@ -311,6 +311,7 @@ _CUES = (
     (
         "architecture",
         re.compile(
+            r"前向计算(?:单元|模块|层|块)|\bforward (?:computation|pass) (?:of|in|for) (?:the |a )?(?:recurrent )?(?:block|unit|cell)\b|"
             r"状态的?更新|更新(?:隐|隐藏|前向|内部)?状态|状态转移规则|"
             r"(?:隐|隐藏|前向|内部)状态(?:转移|(?=[^.;!?。]*更新规则))|"
             r"\b(?:state updates?|hidden state transitions?|"
@@ -466,7 +467,7 @@ def focused_request(question):
 
 _METHOD = re.compile(
     r"原创|(?:设计|构造|推导|提出|构思|开发|发明).{0,20}(?:方法|架构|单元|机制|优化器|规则|状态更新)|"
-    r"\b(?:invent|propose|develop|design|derive|construct)\b.{0,40}\b(?:method|architecture|optimi[sz]er|mechanism|rule|block|cell|state update)\b"
+    r"\b(?:invent|propose|develop|(?:re)?design|derive|construct)\b.{0,48}\b(?:method|architecture|optimi[sz]er|mechanism|rule|block|cell|state update|forward computation)\b"
 )
 
 
@@ -508,8 +509,14 @@ _FINISHED = re.compile(
     r"\b(?:is|was|are|were|has been|have been) (?:already )?(?:complete|completed|done|finished)\b"
 )
 _REQUEST = re.compile(
-    r"请|现在|下一步|还没|尚未|是否|了吗|之后再|后再|希望|接着|需要|"
-    r"\b(?:please|now|next|then|after|once|if|whether|not|when|would|can)\b"
+    r"请|现在|下一步|还没|尚未|是否|了吗|之后再|后再|希望|接着|需要|解释|为什么|为何|"
+    r"\b(?:please|now|next|then|after|once|if|whether|not|when|would|can|why|how|explain|diagnose)\b"
+)
+_HISTORY = re.compile(
+    r"^\s*\(?\s*(?:(?:我们)?(?:之前|此前|前期|先前|以往|上轮|过去|早期|上次|之前的研究)"
+    r"[^,。;!?]{0,55}?(?:发现|显示|提示|表明|观察到|工作是|结果是|采用了|做了|验证了)|"
+    r"(?:(?:our|the) )?(?:previous|prior|earlier|past|last|preliminary)\b"
+    r".{0,95}?\b(?:was|were|found|showed|revealed|observed|indicated|suggested|used)\b)"
 )
 
 
@@ -517,8 +524,10 @@ def _current_task(text):
     clauses = re.split(r"([,.;:!?。；])", text)
     for i in range(0, len(clauses), 2):
         part = clauses[i]
-        if _FINISHED.search(part) and not (
-            _REQUEST.search(part) or _NEGATION.search(part)
+        if (_FINISHED.search(part) or _HISTORY.search(part)) and not (
+            _REQUEST.search(part)
+            or _NEGATION.search(part)
+            or (_HISTORY.search(part) and _METHOD.search(part))
         ):
             clauses[i] = " "
     rest = "".join(clauses)
@@ -576,7 +585,7 @@ def plan_request(question: str) -> Request:
     candidates = _candidates(active)
     workflow = next(iter(candidates), "general")
     full = _normalized(question)
-    past = _candidates(_NEGATION.sub(" ", full)) if _FINISHED.search(full) else {}
+    past = _candidates(_NEGATION.sub(" ", full)) if _current_task(full) != full else {}
     background = [name for name in past if name not in candidates]
     if workflow in _BACKGROUND and len(_BACKGROUND.keys() & candidates.keys()) > 1:
         focus = active

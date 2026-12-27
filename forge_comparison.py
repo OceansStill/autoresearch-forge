@@ -340,8 +340,10 @@ def summarize(rows):
             raise ValueError("Include each question once per set of conditions")
         row["arms"] = arms
         group["problems"].append(row)
-        row["counted"] = row["status"] == "reviewed" and not any(
-            run.get("deviation") for run in arms.values()
+        row["counted"] = (
+            row["status"] == "reviewed"
+            and row.get("delivery", {}).get("status") != "unverified"
+            and not any(run.get("deviation") for run in arms.values())
         )
         if row["counted"]:
             group["counted_pairs"] += 1
@@ -353,6 +355,6 @@ def summarize(rows):
             count = {1: "one", 2: "two", None: "unknown"}[row["distinct_mechanisms"]]
             group["mechanisms"][count] += 1
     return dict(
-        scope="Reviewer judgments only. Conditions and origins are self-reported. Novelty and research gains remain unverified.",
+        scope="Reviewer judgments only. Conditions and origins are self-reported. Sent copies do not prove receipt or use. Novelty and research gains remain unverified.",
         groups=list(groups.values()),
     )

@@ -1,5 +1,14 @@
 # AutoResearch Forge changes
 
+## 3.8.0
+
+- Preserve the requested architecture or optimizer when earlier diagnoses are given as context. Keep active diagnostic requests in scope.
+- [Refine or combine proposals](docs/spark.md#refine-independent-proposals) from local drafts and checked native cards. Bind private parent material to the selected branch. Choose the native review depth when preparing a round.
+- Retain [late audits and objections](docs/evidence.md) when evidence goes stale. Use earlier observations of the same claim to propose a distinguishing test.
+- Check both rounds of [author dispatches](docs/comparison.md) through review. Unverified legacy panel results remain readable and are excluded from new counts.
+- Probe multiple causal prefixes and check optimizer behavior. [Prepare or preview a native search](docs/training.md#prepare-an-architecture-or-optimizer-search) from a configured study. Preserve schema 3 evaluation evidence and usage on verified import.
+- Rebuild the marketplace. No upstream pin or skill count changes. Existing v3 plans remain readable. Explicit replanning backs up unchanged v3.7 guides and preserves custom instructions.
+
 ## 3.7.0
 
 - Preserve the requested architecture or optimizer when a completed diagnosis is background. Use [scoped follow-up questions](docs/discovery.md#directions-after-new-evidence) to investigate conflicts, learning windows, transfers and alternative premises.
