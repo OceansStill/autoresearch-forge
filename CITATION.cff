@@ -1,0 +1,120 @@
+cff-version: 1.2.0
+message: Cite AutoResearch Forge for the Codex integration. Cite the original software and papers separately
+  for each framework used. See NOTICE.md and references.bib.
+title: AutoResearch Forge
+type: software
+authors:
+- name: OceansStill
+  website: https://github.com/OceansStill
+repository-code: https://github.com/OceansStill/autoresearch-forge
+abstract: Independent Codex plugin adapters for ARIS, EvoScientist with EvoSkills, and Agentic Scientist
+  v3. The local builder prepares three separately usable plugins from pinned sources.
+keywords:
+- codex
+- research software
+- scientific discovery
+- experiment management
+references:
+- type: article
+  title: 'ARIS: Autonomous Research via Adversarial Multi-Agent Collaboration'
+  authors:
+  - family-names: Yang
+    given-names: Ruofeng
+  - family-names: Li
+    given-names: Yongcan
+  - family-names: Li
+    given-names: Shuai
+  journal: arXiv
+  year: 2026
+  doi: 10.48550/arXiv.2605.03042
+  url: https://arxiv.org/abs/2605.03042
+- type: article
+  title: 'EvoScientist: Towards Multi-Agent Evolving AI Scientists for End-to-End Scientific Discovery'
+  authors:
+  - family-names: Lyu
+    given-names: Yougang
+  - family-names: Zhang
+    given-names: Xi
+  - family-names: Zhao
+    given-names: Yuyue
+  - family-names: Papakostas
+    given-names: Konstantinos
+  - family-names: Yi
+    given-names: Xinhao
+  - family-names: Guo
+    given-names: Shuyu
+  - family-names: Hu
+    given-names: Wenxiang
+  - family-names: Piotrowski
+    given-names: Jan
+  - family-names: Kaliski
+    given-names: Jakub
+  - family-names: Urbani
+    given-names: Jacopo
+  - family-names: Meng
+    given-names: Zaiqiao
+  - family-names: Zhou
+    given-names: Lun
+  - family-names: Ren
+    given-names: Zhaochun
+  - family-names: Yan
+    given-names: Xiaohui
+  journal: arXiv
+  year: 2026
+  doi: 10.48550/arXiv.2603.08127
+  url: https://arxiv.org/abs/2603.08127v2
+- type: article
+  title: 'The Agentic Scientist: Orchestrating Coding Agents for Automated Scientific (Co-)Discovery'
+  authors:
+  - family-names: Lange
+    given-names: Robert Tjarko
+  - family-names: Grillotti
+    given-names: Luca
+  - family-names: Yamada
+    given-names: Yutaro
+  - family-names: Charakorn
+    given-names: Rujikorn
+  - family-names: Ha
+    given-names: David
+  journal: arXiv
+  year: 2026
+  doi: 10.48550/arXiv.2610.18933
+  url: https://arxiv.org/abs/2610.18933
+- type: software
+  title: ARIS
+  authors:
+  - name: wanshuiyin and contributors
+  repository-code: https://github.com/wanshuiyin/Auto-claude-code-research-in-sleep
+  commit: 444b81d177284fd763db28c91db8f297952b0915
+  license: MIT
+- type: software
+  title: EvoScientist
+  authors:
+  - family-names: Zhang
+    given-names: Xi
+  repository-code: https://github.com/EvoScientist/EvoScientist
+  commit: 44229a91b1ee090cca0921491b074620050f9607
+  license: Apache-2.0
+- type: software
+  title: EvoSkills
+  authors:
+  - name: EvoScientist contributors
+  repository-code: https://github.com/EvoScientist/EvoSkills
+  commit: 3b675e74ec224737fbdb7567bcd3f916418cc805
+  license: Apache-2.0
+- type: software
+  title: The Agentic Scientist
+  authors:
+  - family-names: Lange
+    given-names: Robert Tjarko
+  - family-names: Grillotti
+    given-names: Luca
+  - family-names: Yamada
+    given-names: Yutaro
+  - family-names: Charakorn
+    given-names: Rujikorn
+  - family-names: Ha
+    given-names: David
+  repository-code: https://github.com/SakanaAI/AI-Scientist-v3
+  commit: 3cc49e150a555551dbca0de88a70f641e081b466
+  license: Apache-2.0

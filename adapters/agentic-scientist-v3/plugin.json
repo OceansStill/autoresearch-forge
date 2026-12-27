@@ -1,0 +1,35 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+  "name": "agentic-scientist-v3",
+  "version": "1.0.0",
+  "description": "Codex integration for Sakana AI’s AI-Scientist-v3 with task setup, campaign checks and the run inspector. Full execution requires Docker and a model backend.",
+  "author": {
+    "name": "OceansStill"
+  },
+  "homepage": "https://github.com/OceansStill/autoresearch-forge",
+  "repository": "https://github.com/OceansStill/autoresearch-forge",
+  "license": "Apache-2.0",
+  "keywords": [
+    "research",
+    "experiments",
+    "machine-learning"
+  ],
+  "extensions": {
+    "com.openai": {
+      "interface": {
+        "displayName": "Agentic Scientist v3",
+        "shortDescription": "Tasks, runs and evaluation",
+        "longDescription": "Codex integration for Sakana AI’s AI-Scientist-v3 with task setup, campaign checks and the run inspector. Full execution requires Docker and a model backend.",
+        "developerName": "OceansStill",
+        "category": "Scientific Research",
+        "capabilities": [],
+        "defaultPrompt": [
+          "检查 Agentic Scientist v3 的运行环境，预览示例任务。",
+          "用 Agentic Scientist v3 为已有基准设计可复现的实验任务。"
+        ],
+        "composerIcon": "./assets/icon.svg",
+        "logo": "./assets/icon.svg"
+      }
+    }
+  }
+}

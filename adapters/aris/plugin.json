@@ -1,0 +1,35 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+  "author": {
+    "name": "OceansStill"
+  },
+  "description": "Codex adapter for ARIS with 88 upstream skills, shared references and review tools. External services need separate configuration.",
+  "extensions": {
+    "com.openai": {
+      "interface": {
+        "capabilities": [],
+        "category": "Scientific Research",
+        "composerIcon": "./assets/icon.svg",
+        "defaultPrompt": [
+          "用 ARIS 检查这个研究方向的新颖性，给出最重要的反例和验证方案。",
+          "用 ARIS 核查实验记录能够支持哪些结论。"
+        ],
+        "developerName": "OceansStill",
+        "displayName": "ARIS",
+        "logo": "./assets/icon.svg",
+        "longDescription": "Codex adapter for ARIS with 88 upstream skills, shared references and review tools. External services need separate configuration.",
+        "shortDescription": "88 ARIS research skills"
+      }
+    }
+  },
+  "homepage": "https://github.com/OceansStill/autoresearch-forge",
+  "keywords": [
+    "research",
+    "machine-learning",
+    "experiments"
+  ],
+  "license": "MIT",
+  "name": "aris",
+  "repository": "https://github.com/OceansStill/autoresearch-forge",
+  "version": "1.0.0"
+}

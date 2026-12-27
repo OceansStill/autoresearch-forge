@@ -1,0 +1,1 @@
+After describing the top pick’s method, say what the current evidence warrants (for example, a small falsification test or a full project) and what result would change that decision. Keep novelty and the expected value of a pilot separate from the case for a larger commitment. A diagnostic or theoretical result can stand on its own.

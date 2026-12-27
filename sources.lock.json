@@ -1,0 +1,22 @@
+{
+  "aris": {
+    "repository": "https://github.com/wanshuiyin/Auto-claude-code-research-in-sleep",
+    "commit": "444b81d177284fd763db28c91db8f297952b0915",
+    "license": "MIT"
+  },
+  "evoscientist": {
+    "repository": "https://github.com/EvoScientist/EvoScientist",
+    "commit": "44229a91b1ee090cca0921491b074620050f9607",
+    "license": "Apache-2.0"
+  },
+  "evoskills": {
+    "repository": "https://github.com/EvoScientist/EvoSkills",
+    "commit": "3b675e74ec224737fbdb7567bcd3f916418cc805",
+    "license": "Apache-2.0"
+  },
+  "agsci": {
+    "repository": "https://github.com/SakanaAI/AI-Scientist-v3",
+    "commit": "3cc49e150a555551dbca0de88a70f641e081b466",
+    "license": "Apache-2.0"
+  }
+}

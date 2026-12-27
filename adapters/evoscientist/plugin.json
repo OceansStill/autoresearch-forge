@@ -1,0 +1,35 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+  "name": "evoscientist",
+  "version": "1.0.0",
+  "description": "Codex launcher for the EvoScientist runtime, workspaces, sessions and WebUI, with native EvoSkills support. Model access requires separate configuration.",
+  "author": {
+    "name": "OceansStill"
+  },
+  "homepage": "https://github.com/OceansStill/autoresearch-forge",
+  "repository": "https://github.com/OceansStill/autoresearch-forge",
+  "license": "Apache-2.0",
+  "keywords": [
+    "research",
+    "experiments",
+    "machine-learning"
+  ],
+  "extensions": {
+    "com.openai": {
+      "interface": {
+        "displayName": "EvoScientist",
+        "shortDescription": "Workspaces and research memory",
+        "longDescription": "Codex launcher for the EvoScientist runtime, workspaces, sessions and WebUI, with native EvoSkills support. Model access requires separate configuration.",
+        "developerName": "OceansStill",
+        "category": "Scientific Research",
+        "capabilities": [],
+        "defaultPrompt": [
+          "检查 EvoScientist 的运行环境、WebUI 和原生技能。",
+          "用 EvoScientist 梳理当前研究工作区的会话和已有证据。"
+        ],
+        "composerIcon": "./assets/icon.svg",
+        "logo": "./assets/icon.svg"
+      }
+    }
+  }
+}
