@@ -104,6 +104,17 @@ class TrainingTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "Trial data changed"):
             self.call("report")
 
+    def test_explicit_window_does_not_expand_the_study(self):
+        with self.assertRaisesRegex(ValueError, "learning_window"):
+            self.call("init", "--demo", "--learning-window", "0", "60")
+        self.assertFalse(self.folder.exists())
+        self.call("init", "--demo", "--learning-window", "32", "256")
+        plan = self.call("plan", "--json")
+        self.assertEqual(plan["study"]["learning_window"], [32, 256])
+        self.assertEqual(plan["study"]["horizons"], [8, 32, 128])
+        self.assertEqual(plan["planned_window_coverage"]["limits"], ["missing_end"])
+        self.assertFalse((self.folder / "runs").exists())
+
     def test_window_is_advisory_and_counts_distinct_steps(self):
         self.call("init", "--demo")
         path = self.folder / "study.json"

@@ -3,7 +3,7 @@ message: Cite AutoResearch Forge for the Codex integration. Cite the original so
   for each framework used. See NOTICE.md and references.bib.
 title: AutoResearch Forge
 type: software
-version: 3.4.0
+version: 3.5.0
 authors:
 - name: OceansStill
   website: https://github.com/OceansStill

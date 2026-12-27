@@ -1,5 +1,12 @@
 # AutoResearch Forge changes
 
+## 3.5.0
+
+- Separate observation and problem discovery from method construction. Use Atlas search and comparison for relevant LLM architecture, optimizer and general plans. Keep diagnostic requests focused on competing explanations.
+- [Prepare independent Idea Spark runs](docs/spark.md) for a fixed question. Drive the native navigator one step at a time and inspect actual generation and publication evidence for each premise. ARIS retains novelty assessment.
+- For historical replay, prepare ordinary and object-guided controls with the same premise and evidence cutoff as the native run. Use existing Arena comparisons for real outputs.
+- Set the predicted learning window directly when creating an architecture or optimizer study. Training and model calls remain explicit. Existing plans keep their selections until replanned. No new plugins or upstream revisions.
+
 ## 3.4.0
 
 - Route forward state updates separately from optimizer updates, including when diagnosis supplies background for a new architecture. Recognize more English and Chinese stopping points and requests to omit novelty checks or retrieval. Explicit choices still take precedence.

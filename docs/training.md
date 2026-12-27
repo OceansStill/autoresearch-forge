@@ -29,7 +29,7 @@ python3 forge.py init "$project" --workflow architecture --question "Does multip
 python3 training/causal_lm.py "$project" --train data/train.bin \
   --validation data/validation.bin --holdout data/holdout.bin \
   --device cpu --length 128 --width 128 --layers 2 --batch 4 \
-  --seeds 7 19 --lr 0.0003 0.001 --horizons 100 500 1000
+  --seeds 7 19 --lr 0.0003 0.001 --horizons 100 500 1000 --learning-window 500 1000
 python3 forge.py train plan "$project"
 ```
 
@@ -58,6 +58,8 @@ Run `python3 forge.py train init PROJECT --kind architecture` or use `--kind opt
 | `compute_tolerance` | Largest permitted relative difference from minimum work for each seed and horizon, including across tuning slots. Zero enforces equality. |
 
 Use `train plan PROJECT --json` to inspect the matrix. Each study ID binds the contract to the trainer source. Changes produce a different run directory. External datasets, models and code are referenced by the trainer and revision. Forge does not copy them.
+
+Pass `--learning-window START END` to `forge.py train init` or `training/causal_lm.py` to declare the prediction when configuring either an architecture or an optimizer. The flag never adds training steps. Record why the effect should appear in that interval and how your validation set could resolve it.
 
 Suppose earlier curves suggest a difference should emerge between updates 500 and 1000. Before running, set `"learning_window": [500, 1000]` in `training/study.json` and include both steps in `horizons`. A pilot ending at step 500 can finish with `status` set to `complete` and `window_coverage.status` set to `uncovered`. You can stop that pilot while leaving the later prediction open.
 

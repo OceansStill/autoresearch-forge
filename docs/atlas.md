@@ -83,7 +83,7 @@ python3 forge.py step ../plateau design
 
 Use `--workflow optimizer` for a learning-rule study. Both paths end at design in this example. See [matched training](training.md) for separately authorized execution.
 
-Other templates can add skills individually. These are examples of step assignments for `plan` or `init`.
+For LLM questions, the architecture, optimizer and general presets also select Atlas search and comparison when relevant. Check the plan before adding either skill. To develop a method from a fixed problem, see [independent Idea Spark runs](spark.md). For other plans, these are examples of individual assignments.
 
 | Template | Option | Purpose |
 | --- | --- | --- |

@@ -18,6 +18,28 @@ KINDS = ("architecture", "optimizer")
 DEMO = ROOT / "training/demo.py"
 
 
+def add_window_argument(parser):
+    parser.add_argument(
+        "--learning-window",
+        nargs=2,
+        type=int,
+        metavar=("START", "END"),
+        help="Predicted first and clearly visible differences, in update steps",
+    )
+
+
+def check_window(window):
+    if window is not None and (
+        not isinstance(window, list)
+        or len(window) != 2
+        or any(type(n) is not int or n < 1 for n in window)
+        or window[0] >= window[1]
+    ):
+        raise ValueError(
+            "Use two increasing positive steps or null for learning_window"
+        )
+
+
 def register(commands):
     train = commands.add_parser(
         "train",
@@ -26,6 +48,7 @@ def register(commands):
     train.set_defaults(handler=handle)
     actions = train.add_subparsers(dest="action", required=True)
     init = actions.add_parser("init", help="Write a new study contract")
+    add_window_argument(init)
     init.add_argument(
         "--kind", choices=KINDS, help="Defaults to the project's workflow"
     )
@@ -101,7 +124,8 @@ def save(path, data):
     Path(f.name).replace(path)
 
 
-def create(project, folder, kind, demo):
+def create(project, folder, kind, demo, learning_window=None):
+    check_window(learning_window)
     if not kind:
         kind = read(project / "forge-plan.json")["workflow"]
     if kind not in KINDS:
@@ -127,7 +151,7 @@ def create(project, folder, kind, demo):
         "direction": "min",
         "seeds": [7, 19],
         "horizons": [8, 32, 128] if demo else [],
-        "learning_window": [32, 128] if demo else None,
+        "learning_window": learning_window or ([32, 128] if demo else None),
         "tuning": [{"lr": 0.01}, {"lr": 0.05}] if demo else [{}],
         "exposure_unit": "examples" if demo else "tokens",
         "compute_unit": "feature updates" if demo else "FLOP",
@@ -177,16 +201,7 @@ def check(study):
             raise ValueError(f"Check {key} in training/study.json")
     if sorted(study["horizons"]) != study["horizons"]:
         raise ValueError("List evaluation horizons in increasing order")
-    window = study.get("learning_window")
-    if window is not None and (
-        not isinstance(window, list)
-        or len(window) != 2
-        or any(type(n) is not int or n < 1 for n in window)
-        or window[0] >= window[1]
-    ):
-        raise ValueError(
-            "Use two increasing positive steps or null for learning_window"
-        )
+    check_window(study.get("learning_window"))
     tolerance = study["compute_tolerance"]
     if type(tolerance) not in (int, float) or not 0 <= tolerance < 1:
         raise ValueError(
@@ -612,7 +627,7 @@ def handle(args):
     if folder.is_symlink():
         raise ValueError("Preserving linked training directory")
     if args.action == "init":
-        return create(project, folder, args.kind, args.demo)
+        return create(project, folder, args.kind, args.demo, args.learning_window)
     if args.action == "import-v3":
         result = import_v3(args.run_dir.expanduser().resolve(), args.verify_final)
         result["project_context"] = project_context(project)

@@ -1,8 +1,8 @@
 # AutoResearch Forge
 
-**v3.4.0 · Choose skills for a research question and combine them across plugins in the same step.**
+**v3.5.0 · Choose skills for a research question and combine them across plugins in the same step.**
 
-[中文说明](README.zh-CN.md) · [Forge Atlas](#forge-atlas) · [Workflow design sources](#workflow-design-sources) · [Research workflow](#research-workflow) · [Install](#build-and-install) · [Try a project](#try-a-project) · [Changes](CHANGELOG.md) · [Cite Forge](CITATION.cff) · [BibTeX](references.bib) · [Credits](NOTICE.md) · [Licensing](LICENSE.md)
+[中文说明](README.zh-CN.md) · [Idea Spark](#idea-spark) · [Forge Atlas](#forge-atlas) · [Workflow design sources](#workflow-design-sources) · [Research workflow](#research-workflow) · [Install](#build-and-install) · [Try a project](#try-a-project) · [Changes](CHANGELOG.md) · [Cite Forge](CITATION.cff) · [BibTeX](references.bib) · [Credits](NOTICE.md) · [Licensing](LICENSE.md)
 
 Suppose an optimizer wins early in training and falls behind later. What would distinguish a better update rule from a learning rate that simply suits the first few steps? Forge gives Codex tools to develop competing explanations, check related work, design a matched test and remember what the result actually showed.
 
@@ -45,9 +45,9 @@ flowchart TD
     X --> I
     G --> I["Orchestra + EvoSkills<br/>Explore competing explanations"]
     G -.-> J["Optional Arena<br/>Independent drafts and blind review"]
-    I --> V["Compare candidates<br/>Operation, assumption, prediction and window"]
+    I --> V["Fix the scientific problem<br/>Separate competing explanations"]
     J -.-> V
-    V --> M["Idea Spark + ARIS<br/>Version and derive the mechanism"]
+    V --> M["Original methods<br/>Independent Idea Spark drafts and ARIS derivation"]
     M --> A["Model or optimizer<br/>Derive and design<br/>matched runs"]
     F --> B["Theory<br/>Prove and check"]
     F --> C["Campaign<br/>Task and budget"]
@@ -103,6 +103,38 @@ flowchart TD
 
 </details>
 
+### Idea Spark
+
+A flat accuracy curve can hide both corrections and regressions. First measure how often each happens. If the goal is to build a method, ask what would allow a recurrent update to correct mistakes while preserving correct answers. Give independent authors the same problem and different starting assumptions.
+
+```mermaid
+flowchart TD
+    G["Long-term goal"] --> A["Atlas<br/>Observations and gaps"]
+    G --> O["Orchestra<br/>Cross-field insights"]
+    G --> E["EvoSkills<br/>Rival explanations"]
+    G --> W["Research Wiki<br/>Prior evidence"]
+    A --> P["Fix a question and a distinguishing observation"]
+    O --> P
+    E --> P
+    W --> P
+    P --> T["Idea Spark<br/>Theory"]
+    P --> S["Idea Spark<br/>Architecture"]
+    P --> L["Idea Spark<br/>Learning dynamics"]
+    T --> D["Derive and compare mechanisms"]
+    S --> D
+    L --> D
+    D --> R["ARIS novelty check and review"]
+    R --> F["Authorized training and validation<br/>Test the predicted learning window"]
+    F -.-> W
+    style P fill:#fff0ce,stroke:#d69e2e,color:#422006
+    classDef spark fill:#dbeafe,stroke:#2563eb,color:#172554
+    class T,S,L spark
+```
+
+The three premises are examples. `spark prepare` creates local briefs, `spark start` initializes one native run and `spark next` returns the current instruction for its host. `spark status` distinguishes preparation, generated artifacts, failed validation and proposal evidence. `spark synthesize` shows the sources for comparing predictions. A model still needs to carry out the native steps. For diagnosis alone, keep the focus on the explanation.
+
+[Run the example and replay historical problems](docs/spark.md) · [Microsoft's mechanism guidance](https://github.com/microsoft/ResearchStudio/blob/e1aa159942687f5828b935eace36c02fb64ad7f3/ResearchStudio-Idea/skills/idea_spark/SKILL.md#L58-L80) · [Compare training windows](docs/training.md)
+
 ### Forge Atlas
 
 If accuracy stays flat over additional iterations, are the same examples still correct? Check paired gains and losses before attributing a plateau to convergence. Compare [answer retention](https://github.com/OceansStill/llm-phenomena-atlas/blob/082dfd947e4a6d970684adcde3083bd5eb058208/differential-diagnosis.md#loop) with [the function of a hidden-state trajectory](https://github.com/OceansStill/llm-phenomena-atlas/blob/082dfd947e4a6d970684adcde3083bd5eb058208/open-questions.md#trajectory).
@@ -138,7 +170,7 @@ python3 forge.py atlas connect latent-overthinking latent-orbits cyclic-fixed-po
 python3 forge.py atlas browse atlas.html
 ```
 
-Only `atlas fetch` retrieves public data. Search and export run locally, with no vector database. Other workflows can select individual skills. See [pinned data, local notes and transfer to a method study](docs/atlas.md). The reader has no public write path.
+Only `atlas fetch` retrieves public data. Search and export run locally, with no vector database. For LLM questions, new architecture, optimizer and general plans can also include Atlas search and comparison. See [pinned data, local notes and transfer to a method study](docs/atlas.md). The reader has no public write path.
 
 ### Start with the question
 
@@ -265,7 +297,7 @@ python3 forge.py doctor ../architecture-study --stage design
 - Native skills belong to an authorized application session or campaign phase. The entrypoint identifies the host. Forge never launches a campaign to access an internal skill or synchronizes private histories. If the optional runtime is missing, follow the setup below or use `--use evidence=aris:research-lit` in this example.
 - Start `codex` in `../architecture-study` and try “Follow forge-plan.json for design only. Match training budgets and propose an ablation that distinguishes mechanisms. Stop before training.” The project ignores all files in Git by default. Review the actual contents before sharing.
 
-**Migrating an existing project.** `status` reads v2, v3.0, v3.1, v3.2 and v3.3 projects. `replan PROJECT --workflow auto` adopts current defaults and backs up the original stock guide. Review local skill selections first. Custom v3 guides remain in place. Projects with a custom guide and no plan require a manual merge. New projects include the read-only ARIS fanout role.
+**Migrating an existing project.** `status` reads v2, v3.0, v3.1, v3.2, v3.3 and v3.4 projects. `replan PROJECT --workflow auto` adopts current defaults and backs up the original stock guide. Review local skill selections first. Custom v3 guides remain in place. Projects with a custom guide and no plan require a manual merge. New projects include the read-only ARIS fanout role.
 
 ## Runtime setup
 

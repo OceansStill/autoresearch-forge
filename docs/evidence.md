@@ -34,6 +34,8 @@ With no name, steps show the latest Spark and review for each candidate and the 
 
 ## Carry a mechanism into a derivation and novelty check
 
+For a [managed round](spark.md), use the project-relative path `spark/ROUND/ANGLE/native`. Forge also checks the fixed problem, premise, selected source files, native query, cross-run context and literature cutoff. A managed proposal must link its generation receipt to the original inputs and outputs. These checks cannot establish model identity or isolation of the author contexts.
+
 After using the native [Idea Spark](../adapters/researchstudio-idea/INSTALL.md) workflow in `$project/spark/run-01`, link the run once.
 
 ```bash

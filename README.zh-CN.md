@@ -1,8 +1,8 @@
 # AutoResearch Forge
 
-**v3.4.0 · 按研究问题挑选技能，把不同插件的技能组合在同一步。**
+**v3.5.0 · 按研究问题挑选技能，把不同插件的技能组合在同一步。**
 
-[English](README.md) · [Forge Atlas](#forge-atlas) · [工作流设计来源](#工作流设计来源) · [科研工作流](#科研工作流) · [构建和安装](#构建和安装) · [试用项目](#试用一个研究项目) · [更新记录](CHANGELOG.md) · [引用 Forge](CITATION.cff) · [BibTeX](references.bib) · [作者与改动声明](NOTICE.md) · [许可说明](LICENSE.md)
+[English](README.md) · [Idea Spark](#idea-spark) · [Forge Atlas](#forge-atlas) · [工作流设计来源](#工作流设计来源) · [科研工作流](#科研工作流) · [构建和安装](#构建和安装) · [试用项目](#试用一个研究项目) · [更新记录](CHANGELOG.md) · [引用 Forge](CITATION.cff) · [BibTeX](references.bib) · [作者与改动声明](NOTICE.md) · [许可说明](LICENSE.md)
 
 假设一个新优化器在训练初期领先，随后却落后了。是更新规则本身有优势，还是学习率恰好适合最初几步？可以让 Codex 提出竞争解释，查找最接近的论文，设计能区分两种解释的实验，并把证据保留给下次研究。
 
@@ -45,9 +45,9 @@ flowchart TD
     X --> I
     G --> I["Orchestra + EvoSkills<br/>发散问题与竞争解释"]
     G -.-> J["可选 Arena<br/>独立构思与盲评"]
-    I --> V["候选机制并排比较<br/>操作、假设、预测与学习窗口"]
+    I --> V["固定科学问题<br/>明确如何区分竞争解释"]
     J -.-> V
-    V --> M["Idea Spark + ARIS<br/>固定候选版本并推导机制"]
+    V --> M["原创方法<br/>Idea Spark 独立构思与 ARIS 推导"]
     M --> A["架构与优化器<br/>推导机制与训练对照"]
     F --> B["理论研究<br/>推导、证明与复核"]
     F --> C["实验搜索<br/>任务、预算与评测"]
@@ -103,6 +103,38 @@ flowchart TD
 
 </details>
 
+### Idea Spark
+
+循环加深后，平均准确率持平可能掩盖了两组变化，有些错误得到纠正，有些正确答案被改错。先逐题核对两种变化。如果目标是构造新方法，再问共享更新怎样才能修正错误并保留正确解。让不同视角面对同一个问题，分别从不同前提出发。
+
+```mermaid
+flowchart TD
+    G["长期科学研究目标"] --> A["LLM Phenomena Atlas<br/>现象与未解矛盾"]
+    G --> O["Orchestra<br/>跨领域理论与假设挑战"]
+    G --> E["EvoSkills<br/>研究机会与竞争解释"]
+    G --> W["Research Wiki<br/>历史实验与失败经验"]
+    A --> P["固定科学问题与区分性观察"]
+    O --> P
+    E --> P
+    W --> P
+    P --> T["Idea Spark<br/>理论驱动"]
+    P --> S["Idea Spark<br/>架构驱动"]
+    P --> L["Idea Spark<br/>学习与优化驱动"]
+    T --> D["数学推导与机制比较"]
+    S --> D
+    L --> D
+    D --> R["ARIS 查新与独立评审"]
+    R --> F["获授权后训练与验证<br/>检查是否覆盖预期生效区间"]
+    F -.-> W
+    style P fill:#fff0ce,stroke:#d69e2e,color:#422006
+    classDef spark fill:#dbeafe,stroke:#2563eb,color:#172554
+    class T,S,L spark
+```
+
+图中的三个视角可替换。`spark prepare` 生成各自的本地题面，`spark start` 初始化一个原生运行目录，`spark next` 返回宿主当前应执行的指令。`spark status` 区分准备、已生成、校验失败和可供推导的提案。`spark synthesize` 列出各路原始依据，供研究者比较预测。实际构思仍需宿主模型执行原生步骤。只要求诊断时，保留解释和区分性实验即可。
+
+[运行示例与历史同题对照](docs/spark.md) · [微软上游机制构造规则](https://github.com/microsoft/ResearchStudio/blob/e1aa159942687f5828b935eace36c02fb64ad7f3/ResearchStudio-Idea/skills/idea_spark/SKILL.md#L58-L80) · [充分训练与验证条件](docs/training.md)
+
 ### Forge Atlas
 
 增加循环次数后准确率持平，答对的还是同一批题吗？先逐题统计改对和改错的数量。即使每题的答案都没变，隐状态是否收敛、后续计算是否仍有作用，也需要单独检验。还可以对照[答案保持的鉴别方法](https://github.com/OceansStill/llm-phenomena-atlas/blob/082dfd947e4a6d970684adcde3083bd5eb058208/differential-diagnosis.md#loop)和[隐状态轨迹是否具有计算功能](https://github.com/OceansStill/llm-phenomena-atlas/blob/082dfd947e4a6d970684adcde3083bd5eb058208/open-questions.md#trajectory)，寻找能区分两种解释的证据。
@@ -138,7 +170,7 @@ python3 forge.py atlas connect latent-overthinking latent-orbits cyclic-fixed-po
 python3 forge.py atlas browse atlas.html
 ```
 
-只有 `atlas fetch` 下载公开数据。搜索和导出都在本地完成，无需向量数据库。其他工作流可按步骤选用这三个技能。详见[固定数据版本、保存参考笔记与转入方法研究](docs/atlas.md)。Forge 不会自动向公共图谱写入内容。
+只有 `atlas fetch` 下载公开数据。搜索和导出都在本地完成，无需向量数据库。新建的架构、优化器和通用项目在识别到语言模型问题后，也会选用现象检索与关联分析。详见[固定数据版本、保存参考笔记与转入方法研究](docs/atlas.md)。Forge 不会自动向公共图谱写入内容。
 
 ### 从科研目标出发
 
@@ -265,7 +297,7 @@ python3 forge.py doctor ../architecture-study --stage design
 - 原生技能须在相应应用的授权会话或实验阶段使用。目录中的宿主入口仅标明访问方式。Forge 不会为某个内部技能启动整个实验，也不会自动同步私人历史。若缺少可选运行环境，可按下方说明安装，或用 `--use evidence=aris:research-lit` 调整此例。
 - 在 `../architecture-study` 启动 `codex` 后，可以请它“按照 forge-plan.json，只做 design，给出配平训练预算和区分机制的消融，不启动训练”。项目默认通过 `.gitignore` 忽略全部内容，分享前请检查实际文件。
 
-**旧项目迁移**。`status` 支持 v2、v3.0、v3.1、v3.2 和 v3.3。核对自选技能后，用 `replan PROJECT --workflow auto` 采用新版默认组合并备份未修改的旧版指引。v3 的自定义指引保留原样。无计划且有自定义指引的旧项目需手动合并。新项目会写入 ARIS 只读角色文件。
+**旧项目迁移**。`status` 支持 v2、v3.0、v3.1、v3.2、v3.3 和 v3.4。核对自选技能后，用 `replan PROJECT --workflow auto` 采用新版默认组合并备份未修改的旧版指引。v3 的自定义指引保留原样。无计划且有自定义指引的旧项目需手动合并。新项目会写入 ARIS 只读角色文件。
 
 ## 额外运行环境
 

@@ -18,7 +18,7 @@ def digest(path):
 
 def configure():
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-    from forge_training import project_context
+    from forge_training import add_window_argument, check_window, project_context
 
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("project", type=Path)
@@ -38,7 +38,12 @@ def configure():
     parser.add_argument("--seeds", type=int, nargs="+", default=[7, 19])
     parser.add_argument("--horizons", type=int, nargs="+", default=[100, 500, 1000])
     parser.add_argument("--lr", type=float, nargs="+", default=[0.0003, 0.001])
+    add_window_argument(parser)
     args = parser.parse_args()
+    try:
+        check_window(args.learning_window)
+    except ValueError as error:
+        parser.error(str(error))
     project = args.project.expanduser().resolve()
     folder = project / "training"
     plan = json.loads((project / "forge-plan.json").read_text())
@@ -95,6 +100,7 @@ def configure():
         "direction": "min",
         "seeds": args.seeds,
         "horizons": args.horizons,
+        "learning_window": args.learning_window,
         "tuning": [dict(shape, lr=lr, data_hashes=hashes) for lr in args.lr],
         "exposure_unit": "bytes",
         "compute_unit": "forward linear-layer MACs during training",

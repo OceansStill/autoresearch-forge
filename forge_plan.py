@@ -3,7 +3,14 @@
 from copy import deepcopy
 
 import forge_prompts
-from forge_recipes import RECIPES, framing_request, plan_request, step as recipe_step
+from forge_recipes import (
+    RECIPES,
+    focused_request,
+    framing_request,
+    plan_request,
+    scope_discovery,
+    step as recipe_step,
+)
 from forge_registry import VERSION
 
 # Capabilities check the shipped defaults. Explicit assignments can cross labels.
@@ -68,7 +75,7 @@ def _resolve(ids, registry):
     return result
 
 
-def _preset(workflow, request):
+def _preset(workflow, request, question):
     """Scope default skills before applying explicit selections."""
     recipe = {} if workflow == "custom" else deepcopy(RECIPES[workflow])
     if request.no_retrieval:
@@ -94,6 +101,8 @@ def _preset(workflow, request):
                 "aris:experiment-audit",
                 "aris:result-to-claim",
             )
+    elif not framing_request(question):
+        scope_discovery(recipe, question, workflow)
     return recipe
 
 
@@ -132,7 +141,7 @@ def compose(
         guidance = {s["stage"]: dict(s.get("prompts", {})) for s in previous["steps"]}
         if through in remaining:
             # Explicitly extend a truncated preset without resetting its active steps.
-            defaults = _preset(workflow, request)
+            defaults = _preset(workflow, request, question)
             for stage in remaining:
                 recipe[stage] = defaults[stage]
             remaining = []
@@ -160,7 +169,32 @@ def compose(
                 )
         else:
             notes.append("Using the specified workflow.")
-        recipe = _preset(workflow, request)
+        recipe = _preset(workflow, request, question)
+        if (
+            workflow != "custom"
+            and through is None
+            and not (use or add or skip or prompt)
+        ):
+            focus = focused_request(question)
+            if focus == "decision":
+                recipe = {
+                    "decision": recipe_step(
+                        "Compare the supplied ideas only. Preserve distinct predictions and missing evidence.",
+                        "aris:research-review",
+                    )
+                }
+            elif (
+                focus == "novelty"
+                and not request.no_retrieval
+                and not request.no_novelty
+            ):
+                recipe = {
+                    "novelty": recipe.get(
+                        "novelty", deepcopy(RECIPES["general"]["novelty"])
+                    )
+                }
+            elif focus == "proposal" and "proposal" in recipe:
+                limit = "proposal"
         if (
             workflow != "custom"
             and through in (None, "directions")
@@ -168,7 +202,7 @@ def compose(
             and limit not in recipe
         ):
             recipe = {
-                "directions": _preset("general", request)["directions"],
+                "directions": _preset("general", request, question)["directions"],
                 **recipe,
             }
         if (
@@ -301,9 +335,14 @@ def compose(
 
 def validate_plan(plan):
     """Check paths before reading status or using a project as a replan base."""
-    if plan["version"] not in {"3.0.0", "3.1.0", "3.2.0", "3.3.0", VERSION} or plan[
-        "workflow"
-    ] not in (
+    if plan["version"] not in {
+        "3.0.0",
+        "3.1.0",
+        "3.2.0",
+        "3.3.0",
+        "3.4.0",
+        VERSION,
+    } or plan["workflow"] not in (
         *RECIPES,
         "custom",
     ):

@@ -106,6 +106,8 @@ def _receipt(src, run, stage):
 
 
 def _spark(args, src):
+    from forge_spark import bind_run, generation
+
     run = _inside(src.root, args.run_dir)
     contract = src.read(run / "run_contract.json")
     if contract.get("contract_version") != 2 or not contract.get("run_id"):
@@ -115,7 +117,10 @@ def _spark(args, src):
         "run_id": contract["run_id"],
         "depth": contract.get("depth", "experiment"),
         "as_of": contract.get("as_of", ""),
+        **bind_run(src, run, contract),
     }
+    if "angle" in result:
+        result["generation_receipt"] = generation(src, run)
     for name, status in (
         ("do_not_generate.md", "do_not_generate"),
         ("phase4/work/failed_card.json", "failed_validation"),
@@ -126,6 +131,8 @@ def _spark(args, src):
             result.update(status=status, reason=src.add(run / name))
             return result
 
+    if "angle" in result and not result["generation_receipt"]:
+        raise ValueError("Missing generation receipt for this Idea Spark angle")
     # Follow the actual candidate chosen by the skeleton, never the newest filename.
     mechanism = "phase4/work/mechanism_record.json"
     expansion = "phase4/work/phase4_expansion.json"

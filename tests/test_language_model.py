@@ -61,6 +61,17 @@ class ByteStudyTests(unittest.TestCase):
         self.assertFalse((self.project / "training/runs").exists())
         self.assertIn("Preserving", self.run_cli(self.setup_args, ok=False))
 
+    def test_prediction_window_on_optimizer_configuration(self):
+        args = self.setup_args + ["--kind", "optimizer", "--learning-window"]
+        self.assertIn("learning_window", self.run_cli(args + ["8", "8"], ok=False))
+        self.assertFalse((self.project / "training").exists())
+        self.run_cli(args + ["500", "2000"])
+        plan = json.loads(self.run_cli(CLI + ["train", "plan", self.project, "--json"]))
+        self.assertEqual(plan["study"]["learning_window"], [500, 2000])
+        self.assertEqual(plan["planned_window_coverage"]["status"], "uncovered")
+        self.assertEqual(plan["study"]["horizons"], [100, 500, 1000])
+        self.assertFalse((self.project / "training/runs").exists())
+
     def test_separate_splits_and_trainer_dimensions(self):
         self.assertIn(
             "divisible", self.run_cli(self.setup_args + ["--width", "5"], ok=False)

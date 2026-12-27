@@ -18,6 +18,7 @@ import forge_evidence
 import forge_prompts
 import forge_arena
 import forge_atlas
+import forge_spark
 from forge_plan import STAGES, WORKFLOWS, binding, compose, validate_plan
 from forge_recipes import RECIPES
 from forge_registry import CAPABILITIES
@@ -28,6 +29,7 @@ V2_GUIDE = "eee49d10f4a71bdd5e2c4a672f5b8eef5d44dc0d337095c84e7be430fcec2cec"
 V30_GUIDE = "999227391177a52d4a8cf7abd055d3e7d7ed3ed6f11f6308cdbb8fa9c824b2bc"
 V31_GUIDE = "3dde4bc6cfa864282f128b8b3a33b62743d6c01a5ff2026da8cdd189e25e737b"
 V33_GUIDE = "f6ae592710a478bd22b5fd0702f36175b1020bd83c9434c07312606919c6b56b"
+V34_GUIDE = "897ffa12170fe382c551ee93b7c9a4d5a76b94ec9ee6c14130bcb9ad975cba1f"
 
 
 def dump(data):
@@ -232,6 +234,7 @@ def replan(project, plan, previous, marketplace):
             V30_GUIDE: "AGENTS.v3.0.md",
             V31_GUIDE: "AGENTS.v3.1.md",
             V33_GUIDE: "AGENTS.v3.2-3.3.md",
+            V34_GUIDE: "AGENTS.v3.4.md",
         }
         if stock in backups:
             add_role(project, marketplace)
@@ -310,6 +313,7 @@ def arguments():
     forge_evidence.register(commands)
     forge_prompts.register(commands)
     forge_arena.register(commands)
+    forge_spark.register(commands)
     forge_atlas.register(commands, save=forge_evidence.save_atlas)
     commands.add_parser("workflows", help="List built-in plans and stage names")
     catalog = commands.add_parser("skills", help="Search skill IDs and descriptions")

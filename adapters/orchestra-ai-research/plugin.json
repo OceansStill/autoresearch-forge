@@ -1,7 +1,7 @@
 {
   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
   "name": "orchestra-ai-research",
-  "version": "3.4.0",
+  "version": "3.5.0",
   "description": "98 Orchestra Research skills for creative thinking, machine learning experiments, training and evaluation. Select a single skill or request an iterative study.",
   "author": {
     "name": "OceansStill"

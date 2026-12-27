@@ -12,8 +12,9 @@ def step(goal, *skills):
 def discovery(goal, technique="creative-thinking-for-research"):
     return step(
         goal
-        + " Look beyond the current field for an explanation of a gap in the evidence. "
-        "Explore before ranking. For ideation alone stop at unverified leads.",
+        + " Compare a cross-field explanation with a rival. Check the project Wiki and, for LLMs, Atlas leads. "
+        "Fix a consequential question and a distinguishing observation before proposing solutions. "
+        "For ideation alone stop at unverified leads.",
         f"orchestra-ai-research:{technique}",
         "evoskills:research-ideation",
     )
@@ -22,11 +23,10 @@ def discovery(goal, technique="creative-thinking-for-research"):
 def mechanism_proposal(goal):
     return step(
         goal
-        + " Trace who produces and consumes each signal and what removing it changes. "
-        "Keep measurement-only components in the controls. If using Idea Spark, "
-        "link the card version, validation outcome and retrieval gaps to the derivation. "
-        "Preserve FAILED VALIDATION or do_not_generate outcomes. Do not treat "
-        "a failed card as a validated method.",
+        + " For original methods use spark prepare with the fixed scientific problem. "
+        "Run Idea Spark independently per premise, then derive where predictions differ. "
+        "Trace each new object, producer, consumer, removal and simplest rival. "
+        "Link native evidence and search gaps. Preserve FAILED VALIDATION or do_not_generate outcomes.",
         "researchstudio-idea:idea-spark",
         "aris:formula-derivation",
     )
@@ -83,9 +83,8 @@ RECIPES = {
             "Check relevant project memory against the original evidence. Say which prediction changed.",
             "evoskills:evo-memory",
         ),
-        "proposal": step(
-            "Develop one mechanism and describe an observation that would count against it.",
-            "researchstudio-idea:idea-spark",
+        "proposal": mechanism_proposal(
+            "Develop a concrete mechanism and describe an observation that would count against it."
         ),
         "novelty": novelty(
             "Compare the proposed contribution with the closest published methods. Report search gaps."
@@ -168,17 +167,18 @@ RECIPES = {
     },
     "mechanism": {
         "directions": step(
-            "Start from the observation. For an LLM, find relevant Atlas entries and a mismatch in scope. Keep rival explanations open.",
+            "Compare observations with local Wiki and Atlas sources. Find a mismatch in scope and a competing explanation from another field. Fix a discriminating question before any solution.",
             "forge-atlas:phenomena-search",
-            "orchestra-ai-research:brainstorming-research-ideas",
+            "orchestra-ai-research:creative-thinking-for-research",
         ),
         "evidence": step(
-            "Check original papers, measurement sites and individual examples. Compare related phenomena and resolve apparent contradictions. Check for scoring or selection effects.",
+            "Compare competing explanations with original papers, measurement sites and individual examples. Check scoring or selection effects before fixing the problem.",
             "forge-atlas:phenomena-connect",
+            "evoskills:research-ideation",
             "aris:analyze-results",
         ),
         "proposal": step(
-            "Derive the proposed mechanism and opposing predictions for a matched intervention. Identify any assumptions a new architecture or optimizer could change.",
+            "Derive opposing predictions for a matched intervention. For diagnosis alone skip Idea Spark. Only for an original method, use spark prepare to explore distinct premises independently before synthesis and ARIS novelty review.",
             "forge-atlas:phenomena-to-mechanism",
             "researchstudio-idea:idea-spark",
             "aris:formula-derivation",
@@ -331,7 +331,7 @@ _CUES = (
     ("theory", "理论|数学推导|theory|theoretical"),
     (
         "mechanism",
-        "为什么|为何|机制|机理|现象|因果|why|explain|mechanism|phenomenon|phenomena|causal|"
+        "为什么|为何|解释|诊断|机制|机理|现象|因果|why|explain|mechanism|phenomenon|phenomena|causal|"
         "循环次数增加|增加循环次数|多跑几轮|latent orbits|latent overthinking|cyclic fixed points",
     ),
     ("improvement", "改进|提升|调优|improve|improvement|optimize|optimise|regression"),
@@ -339,7 +339,7 @@ _CUES = (
 
 # Mask excluded work within a clause. Keep the positive request after a pivot.
 _NEGATION = re.compile(
-    r"(?:不是|而非|不要|无需|不必|不用|避免|不想|别做|禁止|跳过|省略|不(?:做|进行|需要|运行|启动|改变|调整|训练)|"
+    r"(?:不是|而非|不要|无需|不必|不用|避免|不想|别做|禁止|跳过|省略|不(?:设计|构造|提出|做|进行|需要|运行|启动|改变|调整|训练)|"
     r"(?<![a-z0-9])(?:not(?! only)|no|without|avoid|skip|omit|don't|don’t|instead of)(?![a-z0-9]))"
     r".*?(?=[,.;:!?、。；]|而是|但|只|仅|的情况下|\b(?:but|instead|just|only)\b|$)"
 )
@@ -431,6 +431,63 @@ _NO_RETRIEVAL = re.compile(
     rf"{_EXCLUDE_EN}(?:(?:external|online|literature|web|paper) )?"
     r"(?:retrieval|search(?:es|ing)?|brows(?:e|ing)|internet access)\b"
 )
+
+
+def focused_request(question):
+    """Keep explicit single-task requests out of the original-method workflow."""
+    _, text = _active_text(question)
+    if re.search(
+        r"(?:只|仅)(?:做|需|要|进行|帮我)?(?:创新性核查|查新|查重)|"
+        r"\b(?:(?:only|just) (?:check (?:for )?novelty|(?:a )?novelty check)|novelty check only)\b",
+        text,
+    ):
+        return "novelty"
+    if re.search(
+        r"(?:只|仅)(?:需|要|帮我)?(?:筛选?|排序|比较)(?:已有|现有)|"
+        r"\b(?:only|just) (?:screen|rank|compare) (?:the )?(?:existing|supplied) (?:ideas|proposals)\b",
+        text,
+    ):
+        return "decision"
+    if re.search(
+        r"(?:只|仅)(?:需|要|做)?(?:解释|诊断|机制分析)|\b(?:only explain|only diagnose|diagnosis only)\b",
+        text,
+    ):
+        return "proposal"
+    return None
+
+
+def scope_discovery(recipe, question, workflow):
+    """Use the Atlas for LLM problems. A diagnostic request can end with an explanation."""
+    _, text = _active_text(question)
+    directions = recipe.get("directions", {}).get("skills", [])
+    if (
+        workflow in {"general", "architecture", "optimizer"}
+        and "evoskills:research-ideation" in directions
+        and re.search(
+            r"语言模型|大模型|循环模型|循环变压器|(?<![a-z])(?:llms?|language models?|looped transformers?|latent overthinking|latent orbits)(?![a-z])",
+            text,
+        )
+    ):
+        directions.append("forge-atlas:phenomena-search")
+        recipe["evidence"]["skills"].append("forge-atlas:phenomena-connect")
+    proposal = recipe.get("proposal", {})
+    if (
+        workflow in {"general", "mechanism", "architecture", "optimizer"}
+        and "researchstudio-idea:idea-spark" in proposal.get("skills", [])
+        and re.search(
+            r"诊断|解释|为什么|为何|机理分析|机制分析|因果分析|\b(?:why|explain|diagnos\w*|mechanism analysis|causal analysis)\b",
+            text,
+        )
+        and not re.search(
+            r"原创|(?:设计|构造|推导|提出|构思|开发|发明).{0,20}(?:方法|架构|单元|机制|优化器|规则)|"
+            r"\b(?:invent|propose|develop|design|derive|construct)\b.{0,40}\b(?:method|architecture|optimi[sz]er|mechanism|rule|block|cell)\b",
+            text,
+        )
+    ):
+        proposal["skills"].remove("researchstudio-idea:idea-spark")
+        proposal["goal"] = (
+            "Derive competing explanations and a matched intervention. Preserve open questions without proposing a new method."
+        )
 
 
 def _active_text(question):

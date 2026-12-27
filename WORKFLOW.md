@@ -8,6 +8,8 @@ Read `question.md` and the corresponding active step in `forge-plan.json`. Follo
 
 Consult each installed `entrypoint` only for its part of the task. Native paths identify sources inside an authorized EvoScientist session or Agentic Scientist v3 phase. Never launch a host to satisfy a reference. Report missing tools, evidence gaps and actual skill use. Preserve earlier observations and date revisions. Only explicit replanning activates `remaining_stages`.
 
+For original methods, first identify a consequential question and an observation that separates rival explanations. Keep any preferred solution out of this step. When Idea Spark is active, use `spark prepare` with that question and selected sources. Start each premise in a fresh context with `spark start` and follow the native skill. Read `spark synthesize` to compare actual proposals and limitations. Keep failed cards as diagnostic records. For a diagnostic question alone, stop at the explanation and distinguishing test.
+
 ## Handoffs
 
 Use the selected output only. Link supporting files. For competing mechanisms, compare the operation, assumption, distinctive prediction and learning window side by side. Use `step PROJECT STAGE --candidate NAME` for a named branch and follow its printed paths. Revisit an older branch when new evidence distinguishes it. Keep shared reading notes separate from measured results.
