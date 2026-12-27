@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
-"""Build three local Codex plugins without reading a user's installed plugins."""
+"""Build the five AutoResearch Forge plugins from pinned Git revisions."""
 
 import argparse
 import io
 import json
 from pathlib import Path, PurePosixPath
 import re
+import runpy
 import subprocess
 import tarfile
 import tempfile
@@ -15,8 +16,12 @@ ADAPTERS = ROOT / "adapters"
 PINS = json.loads((ROOT / "sources.lock.json").read_text())
 MARKET = "autoresearch-forge"
 TITLE = "AutoResearch Forge"
+VERSION = "2.0.0"
 V3 = "agentic-scientist-v3"
-COUNTS = {"aris": 88, "evoscientist": 1, V3: 3}
+ORCHESTRA = "orchestra-ai-research"
+STUDIO = "researchstudio-idea"
+COLLECTIONS = {ORCHESTRA: "orchestra", STUDIO: "researchstudio"}
+COUNTS = {"aris": 88, "evoscientist": 1, V3: 3, ORCHESTRA: 98, STUDIO: 4}
 
 
 def write(path, value):
@@ -86,6 +91,7 @@ def aris(dest, work, sources):
     source = ADAPTERS / "aris"
     note = (source / "paths.md").read_text().strip()
     idea_note = (source / "idea-creator.md").read_text().strip()
+    novelty_note = (source / "novelty-check.md").read_text().strip()
     origin = {}
     for p, data, mode in upstream("aris", work, sources, paths):
         target = p
@@ -99,6 +105,11 @@ def aris(dest, work, sources):
                     if body.count(marker) != 1:
                         raise ValueError("Unexpected ARIS idea-creator layout")
                     body = body.replace(marker, marker + idea_note + "\n\n")
+                if p.parent.name == "novelty-check":
+                    marker = "### Phase B: Multi-Source Literature Search\n"
+                    if body.count(marker) != 1:
+                        raise ValueError("Unexpected ARIS novelty-check layout")
+                    body = body.replace(marker, marker + novelty_note + "\n\n")
                 data = (head + "\n---\n" + body).encode()
                 origin[p.parent.name] = str(p)
         elif p.name == "SKILL.md":
@@ -157,6 +168,8 @@ def runtime(dest, name):
 def manifests(dest, name):
     src = ADAPTERS / name
     config = json.loads((src / "plugin.json").read_text())
+    if config["name"] != name or config["version"] != VERSION:
+        raise ValueError(f"Check the adapter name and version in {src / 'plugin.json'}")
     write(dest / "plugin.json", config)
     interface = config.pop("extensions")["com.openai"]["interface"]
     config.pop("$schema")
@@ -184,6 +197,13 @@ def build(output, sources=None):
             manifests(dest, name)
             if name == "aris":
                 aris(dest, work, sources)
+            elif name in COLLECTIONS:
+                # Run the local Forge adapter. Only read data from the upstream archive.
+                assemble = runpy.run_path(str(ADAPTERS / name / "adapter.py"))[
+                    "assemble"
+                ]
+                assemble(dest, work, sources, upstream, write)
+                write(dest / "UPSTREAM.json", PINS[COLLECTIONS[name]])
             else:
                 runtime(dest, name)
                 if name == V3:
@@ -192,7 +212,7 @@ def build(output, sources=None):
             if len(found) != expected:
                 raise ValueError(f"{name} expected {expected} skills, got {len(found)}")
             for skill in found:
-                header = skill.read_text().split("---", 2)[1]
+                header = skill.read_text(encoding="utf-8").split("---", 2)[1]
                 m = re.search(r"^name:[ \t]*(.+)$", header, re.M)
                 if not m or m[1].strip().strip("\"'") != skill.parent.name:
                     raise ValueError(f"Unexpected skill name in {skill}")
@@ -207,22 +227,23 @@ def build(output, sources=None):
                     "category": "Scientific Research",
                 }
             )
-            print(f"{name} · {len(found)} skills")
+            print(f"{name} · {len(found)} {'skill' if expected == 1 else 'skills'}")
         write(
             market / ".agents/plugins/marketplace.json",
             {"name": MARKET, "interface": {"displayName": TITLE}, "plugins": entries},
         )
         market.rename(output)
-    print(f"Built {output}")
+    print(f"Built {TITLE} {VERSION} at {output}")
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--version", action="version", version=f"{TITLE} {VERSION}")
     parser.add_argument("--output", type=Path, default=ROOT / "build/marketplace")
     parser.add_argument(
         "--sources",
         type=Path,
-        help="Offline directory of aris and agsci Git repositories",
+        help="Directory containing aris, agsci, orchestra and researchstudio Git repositories",
     )
     args = parser.parse_args()
     build(args.output, args.sources)

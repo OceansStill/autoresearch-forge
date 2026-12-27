@@ -1,0 +1,31 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+  "name": "orchestra-ai-research",
+  "version": "2.0.0",
+  "description": "98 Orchestra Research skills for creative thinking, machine learning experiments, training and evaluation. Select a single skill or request an iterative study.",
+  "author": {
+    "name": "OceansStill"
+  },
+  "homepage": "https://github.com/OceansStill/autoresearch-forge",
+  "repository": "https://github.com/OceansStill/autoresearch-forge",
+  "license": "MIT",
+  "keywords": ["research", "ideation", "machine-learning", "training"],
+  "extensions": {
+    "com.openai": {
+      "interface": {
+        "displayName": "Orchestra AI Research",
+        "developerName": "OceansStill",
+        "shortDescription": "98 research and engineering skills",
+        "longDescription": "Use individual Orchestra Research skills to reframe a question, map a mechanism across fields, prepare a training plan or evaluate a model. The autoresearch workflow and research artifact recorder are optional.",
+        "category": "Scientific Research",
+        "capabilities": [],
+        "composerIcon": "./assets/icon.svg",
+        "logo": "./assets/icon.svg",
+        "defaultPrompt": [
+          "用 Orchestra 重述当前科学问题，从其他领域寻找一个能提出不同预测的机制。",
+          "用 Orchestra 检查训练计划中可能影响比较公平性的因素，暂不运行实验。"
+        ]
+      }
+    }
+  }
+}

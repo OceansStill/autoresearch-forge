@@ -1,42 +1,76 @@
 # AutoResearch Forge
 
-**在 Codex 中构思研究问题、准备实验、复核证据。**
+**v2.0.0 · 五个 Codex 科研插件，一个可选的本地研究知识库。**
 
-[English](README.md) · [集成项目引用](CITATION.cff) · [BibTeX](references.bib) · [作者与改动声明](NOTICE.md) · [许可说明](LICENSE.md)
+[English](README.md) · [项目工作流](WORKFLOW.md) · [更新记录](CHANGELOG.md) · [引用 Forge](CITATION.cff) · [BibTeX](references.bib) · [作者与改动声明](NOTICE.md) · [许可说明](LICENSE.md)
 
-AutoResearch Forge 将三个独立科研框架整理为一个可在本机构建的 Codex 插件市场。每个插件都能单独使用。你来决定什么时候从猜想进入实验、何时请另一个框架复核。
+假设一个新优化器在训练初期领先，随后却落后了。是更新规则本身有优势，还是学习率恰好适合最初几步？可以让 Codex 提出竞争解释，查找最接近的论文，设计能区分两种解释的实验，并把证据保留给下次研究。
 
-| 插件 | 适合交给它的工作 | 安装内容 |
-| --- | --- | --- |
-| [EvoScientist](https://github.com/EvoScientist/EvoScientist) | 找出竞争解释，追踪过去的研究经验 | 一个 Codex 入口，连接完整运行程序、WebUI 和 16 个原生 [EvoSkills](https://github.com/EvoScientist/EvoSkills) |
-| [Agentic Scientist v3](https://github.com/SakanaAI/AI-Scientist-v3) | 构建任务、准备对照、预览实验和查看结果 | 三个 Codex 入口，连接 Sakana AI 的 `agsci` |
-| [ARIS](https://github.com/wanshuiyin/Auto-claude-code-research-in-sleep) | 文献核对、设计实验、审查证据和论文写作 | 88 个 Codex 技能，含模板、参考资料和辅助脚本 |
+## 按任务选择插件
 
-假设一个新优化器在训练初期领先，随后却落后了。可以请 EvoScientist 提出对后续曲线有不同预测的解释，用 v3 准备相同初始权重和训练数据的实验，加入只减小学习率的简单对照。最后请 ARIS 判断结果能支持哪些结论，哪些长期收益仍然未知。
+| 插件 | Codex 技能数 | 适合的工作 |
+| --- | ---: | --- |
+| [Orchestra AI Research](https://github.com/Orchestra-Research/AI-Research-SKILLs) | 98 | 重新定义问题、借鉴跨领域机制、准备训练与评测 |
+| [EvoScientist](https://github.com/EvoScientist/EvoScientist) | 1 | 对照过去的证据提出竞争解释，连接原生程序、WebUI 和 16 个 [EvoSkills](https://github.com/EvoScientist/EvoSkills) |
+| [ResearchStudio Idea](https://github.com/microsoft/ResearchStudio/tree/063f10088af49909e1a4a7ea8d29efe19633f34e/ResearchStudio-Idea) | 4 | 用 Idea Spark 深入发展一个方案，检索论文、核对重合度，按需评价方案 |
+| [Agentic Scientist v3](https://github.com/SakanaAI/AI-Scientist-v3) | 3 | 准备实验任务、预览、执行已授权的实验、查看结果 |
+| [ARIS](https://github.com/wanshuiyin/Auto-claude-code-research-in-sleep) | 88 | 查新、审计实验、核对结论、维护 Research Wiki |
 
-以上分工由使用者安排。安装不会自动运行科研任务，也不会调用模型。
+合计 **194 个 Codex 技能**。16 个原生 EvoSkills 在 EvoScientist 内使用，另行统计。每个插件都可以单独使用，也可以在新研究目录启用下面的协作流程。
 
-## 构建和注册
+## 构建和安装
 
-使用 Linux、Git、Python 3.9 或更新版本，以及支持 `codex plugin` 的 Codex CLI。在终端中运行以下命令，可按需省略某个插件的安装行。
+使用 Linux、Git、Python 3.9 或更新版本，以及支持 `codex plugin` 的 Codex CLI。构建器只使用 Python 标准库，按[固定版本](sources.lock.json)读取上游源文件。构建和注册不会调用模型或启动实验。
 
 ```bash
-git clone https://github.com/OceansStill/autoresearch-forge.git
-cd autoresearch-forge
+git clone https://github.com/OceansStill/autoresearch-forge.git autoresearch-forge-v2
+cd autoresearch-forge-v2
 python3 build.py
-codex plugin marketplace add "$PWD/build/marketplace"
-codex plugin add evoscientist@autoresearch-forge
-codex plugin add agentic-scientist-v3@autoresearch-forge
-codex plugin add aris@autoresearch-forge
-codex plugin list --marketplace autoresearch-forge --json
 python3 -m unittest discover -s tests -v
 ```
 
-保留生成的 `build/marketplace` 目录。若其他插件市场已启用同名插件，避免重复启用。注册后打开新的 Codex 对话。构建器只读取[固定来源](sources.lock.json)的指定版本，不读取个人插件缓存、科研资料或对话历史。
+**从 v1 升级**时请保留旧版目录和研究项目。若此前注册过同名本地市场，在新版本构建和测试通过后执行一次 `codex plugin marketplace remove autoresearch-forge`，解除与旧路径的绑定。首次安装跳过这一步。
 
-## 安装运行环境
+在新版仓库根目录执行以下命令。可省略不需要的插件，避免从多个市场重复启用同名插件。保留生成的市场目录，注册后新开 Codex 会话。
 
-第一次使用实际程序时，还需要 [uv](https://docs.astral.sh/uv/)、Node.js 22、npm 和网络连接。两个 Python 3.12 运行环境分别安装。从仓库根目录执行以下命令。
+```bash
+codex plugin marketplace add "$PWD/build/marketplace"
+codex plugin add orchestra-ai-research@autoresearch-forge
+codex plugin add evoscientist@autoresearch-forge
+codex plugin add researchstudio-idea@autoresearch-forge
+codex plugin add agentic-scientist-v3@autoresearch-forge
+codex plugin add aris@autoresearch-forge
+codex plugin list --marketplace autoresearch-forge --json
+```
+
+## 试用一个研究项目
+
+以下可选命令会在新目录中创建问题文件 `question.md`、项目指引 `AGENTS.md`、交接目录 `handoffs/` 和空白 ARIS 知识库 `research-wiki/`。若问题涉及私人材料，可省略 `--question`，按提示输入，避免写入终端命令历史。
+
+```bash
+python3 forge.py init ../optimizer-study --question "为什么一个优化器在训练初期领先，随后却落后？"
+python3 forge.py status ../optimizer-study
+cd ../optimizer-study
+codex
+```
+
+在 Codex 中可以这样说。
+
+> 请用 Forge 从两个角度重新定义问题，深入发展一个机制，设计能把它和学习率效应区分开的实验。到实验设计为止，标明哪些内容还没有验证。
+
+Codex 根据[项目指引](WORKFLOW.md)在 `handoffs/` 保存本次任务需要的记录。新项目在查新时会让 ARIS 按可用情况调用 ResearchStudio 的 Scoop Check 和 Paper Search。Idea Quality 只在需要时使用。文献重合分数或实验预览都不能证明方法有效。
+
+五个插件通过本地文件交接。`forge.py` 负责初始化和查看记录，不会自行调用模型或同步私人会话。`status` 只报告文件是否存在和知识卡片数量。新项目的 Git 忽略规则默认覆盖目录中全部文件，分享前请检查实际内容。
+
+## 额外运行环境
+
+- [Orchestra](adapters/orchestra-ai-research/INSTALL.md) 的构思技能可直接使用。训练、评测需要相应软件与硬件。自动迭代和会话记录均按需启动。
+- [ResearchStudio Idea](adapters/researchstudio-idea/INSTALL.md) 提供检索工具、Idea Spark 和 PDF 提取的环境说明。未公开的构思留在本地，对外检索只使用公开主题词。
+- [ARIS](adapters/aris/INSTALL.md) 提供辅助脚本与环境说明。外部评审、付费检索和算力服务需要相应权限。
+- [EvoScientist](adapters/evoscientist/INSTALL.md) 安装缺少的原生技能和 WebUI，跳过常驻服务的启动。
+- [Agentic Scientist v3](adapters/agentic-scientist-v3/INSTALL.md) 构建实验管理界面。`preview` 只预览示例配置。`doctor` 可检查尚未满足的条件。隔离终评和论文阶段需要 Docker。
+
+如需安装后两个应用，先准备 [uv](https://docs.astral.sh/uv/)、Git、Node.js 22、npm 和网络连接，在 Forge 仓库根目录执行以下命令。两个应用分别安装到独立的 Python 3.12 环境。
 
 ```bash
 plugins="$PWD/build/marketplace/plugins"
@@ -52,18 +86,18 @@ python3 "$v3" preview
 python3 "$v3" doctor
 ```
 
-- [EvoScientist 安装说明](adapters/evoscientist/INSTALL.md)介绍原生技能、WebUI 和模型登录。安装时会把缺少的技能添加到用户技能目录，并跳过常驻服务的启动。
-- [v3 安装说明](adapters/agentic-scientist-v3/INSTALL.md)包含 Docker 镜像构建命令。`preview` 只预览配置。完整流程需要 Docker、镜像和模型后端。`native-check` 只检查研究、消融和事后分析三个阶段。
-- [ARIS 辅助环境](adapters/aris/INSTALL.md)单独配置。外部评审、付费检索和算力服务需要相应权限。
+默认运行目录为 `~/.local/share/research-plugins`。需要隔离时，在安装和启动 Codex 前设置 `RESEARCH_PLUGIN_HOME`。请把密钥留在仓库外。正式运行前核对模型权限、数据范围、算力预算和实际命令。
 
-默认安装根目录为 `~/.local/share/research-plugins`。需要隔离安装时，在安装和启动 Codex 前设置 `RESEARCH_PLUGIN_HOME`。真实运行前核对模型、数据范围、算力预算和生成的命令。请把密钥留在仓库外。
+## 离线构建
 
-## 引用与贡献边界
+执行 `python3 build.py --sources DIR`，目录内放置名为 `aris`、`agsci`、`orchestra` 和 `researchstudio` 的 Git 仓库。各仓库需包含指定提交。构建只读取提交中的文件，应用安装仍需要单独下载依赖。构建器会保留已有目录。另建一份可用 `--output PATH`，测试时设置 `FORGE_MARKETPLACE=PATH`，初始化时为 `forge.py init` 添加 `--marketplace PATH`。
 
-[OceansStill](https://github.com/OceansStill) 维护插件适配、版本固定、构建与验证。三个科研框架的学术贡献属于原作者。引用集成项目时请同时引用实际使用的论文及软件，条目见 [references.bib](references.bib)。
+## 引用和署名
 
-- [ARIS，Yang、Li 和 Li](https://arxiv.org/abs/2605.03042)
-- [EvoScientist 与 EvoSkills，Lyu 等](https://arxiv.org/abs/2603.08127v2)
-- [The Agentic Scientist，Lange 等](https://arxiv.org/abs/2610.18933)
+[OceansStill](https://github.com/OceansStill) 维护独立的插件适配、构建和协作工具。引用 [Forge](CITATION.cff) 时，请同时引用实际使用的研究和软件。[BibTeX](references.bib) 包含集成项目、四篇论文和六项上游软件。再分发前请查看[改动声明](NOTICE.md)与[各组件许可](LICENSE.md)。
 
-[改动声明](NOTICE.md)列出了来源版本、适配范围与第三方署名。各组件沿用相应的[许可条款](LICENSE.md)。
+- [ARIS](https://arxiv.org/abs/2605.03042) · Yang, Li & Li
+- [EvoScientist / EvoSkills](https://arxiv.org/abs/2603.08127v2) · Lyu et al.
+- [The Agentic Scientist](https://arxiv.org/abs/2610.18933) · Lange et al.
+- [AI Research Skills Library](https://github.com/Orchestra-Research/AI-Research-SKILLs/blob/773a52944ba4747a18bd4ae9ade53fff041adcbc/CITATION.cff) · Orchestra Research
+- [ResearchStudio-Idea](https://arxiv.org/abs/2607.04439) · Zhao et al.

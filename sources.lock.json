@@ -18,5 +18,15 @@
     "repository": "https://github.com/SakanaAI/AI-Scientist-v3",
     "commit": "3cc49e150a555551dbca0de88a70f641e081b466",
     "license": "Apache-2.0"
+  },
+  "orchestra": {
+    "repository": "https://github.com/Orchestra-Research/AI-Research-SKILLs",
+    "commit": "773a52944ba4747a18bd4ae9ade53fff041adcbc",
+    "license": "MIT"
+  },
+  "researchstudio": {
+    "repository": "https://github.com/microsoft/ResearchStudio",
+    "commit": "063f10088af49909e1a4a7ea8d29efe19633f34e",
+    "license": "MIT"
   }
 }

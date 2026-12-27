@@ -1,0 +1,5 @@
+requests>=2.31.0
+feedparser>=6.0.12
+openreview-py>=2.2.3
+beautifulsoup4>=4.13.0
+PyMuPDF>=1.26.0

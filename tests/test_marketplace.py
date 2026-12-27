@@ -12,15 +12,19 @@ import unittest
 import build
 
 ROOT = Path(__file__).resolve().parents[1]
-MARKET = ROOT / "build/marketplace"
+MARKET = Path(os.environ.get("FORGE_MARKETPLACE", ROOT / "build/marketplace")).resolve()
 PLUGINS = MARKET / "plugins"
 V3 = "agentic-scientist-v3"
 EVO = "evoscientist"
+ORCHESTRA = "orchestra-ai-research"
+STUDIO = "researchstudio-idea"
 PINS = json.loads((ROOT / "sources.lock.json").read_text())
 TERMS = {
     "aris": "ARIS-MIT",
     EVO: "EvoScientist-Apache-2.0",
     V3: "Agentic-Scientist-Apache-2.0",
+    ORCHESTRA: "Orchestra-MIT",
+    STUDIO: "ResearchStudio-MIT",
 }
 
 
@@ -48,6 +52,13 @@ class MarketplaceTests(unittest.TestCase):
             adapter = read_json(directory / "plugin.json")
             codex = read_json(directory / ".codex-plugin/plugin.json")
             self.assertEqual(codex["name"], name)
+            self.assertEqual(codex["version"], "2.0.0")
+            self.assertEqual(
+                codex["license"],
+                PINS[build.COLLECTIONS.get(name, "agsci" if name == V3 else name)][
+                    "license"
+                ],
+            )
             for key in ("name", "version", "license", "repository"):
                 self.assertEqual(codex[key], adapter[key])
             interface = adapter["extensions"]["com.openai"]["interface"]
@@ -56,11 +67,18 @@ class MarketplaceTests(unittest.TestCase):
             self.assertTrue((directory / interface["logo"]).is_file())
 
     def test_skills(self):
-        for name, total in (("aris", 88), (EVO, 1), (V3, 3)):
+        for name, total in (
+            ("aris", 88),
+            (EVO, 1),
+            (V3, 3),
+            (ORCHESTRA, 98),
+            (STUDIO, 4),
+        ):
             docs = list((PLUGINS / name / "skills").glob("*/SKILL.md"))
             self.assertEqual(len(docs), total)
             for doc in docs:
                 header = doc.read_text().split("---", 2)[1]
+                self.assertRegex(header, r"(?m)^description:[ \t]*\S")
                 self.assertRegex(
                     header,
                     rf"(?m)^name:[ \t]*['\"]?{re.escape(doc.parent.name)}['\"]?\s*$",
@@ -77,6 +95,43 @@ class MarketplaceTests(unittest.TestCase):
             (ROOT / "adapters/aris/idea-creator.md").read_text().strip(),
             (PLUGINS / "aris/skills/idea-creator/SKILL.md").read_text(),
         )
+
+    def test_orchestra_routes(self):
+        folder = PLUGINS / ORCHESTRA / "skills"
+        routing = folder / "autoresearch/references/skill-routing.md"
+        targets = re.findall(r"\]\(([^)]+/SKILL\.md)\)", routing.read_text())
+        self.assertCountEqual(
+            [(routing.parent / p).resolve() for p in targets],
+            list(folder.glob("*/SKILL.md")),
+        )
+        for name in (
+            "creative-thinking-for-research",
+            "brainstorming-research-ideas",
+            "ml-training-recipes",
+        ):
+            self.assertTrue((folder / name / "SKILL.md").is_file())
+
+    def test_studio_and_optional_novelty_check(self):
+        skills = PLUGINS / STUDIO / "skills"
+        self.assertCountEqual(
+            [doc.parent.name for doc in skills.glob("*/SKILL.md")],
+            ["idea-spark", "idea-quality", "paper-search", "scoop-check"],
+        )
+        for doc in skills.glob("*/SKILL.md"):
+            self.assertTrue((doc.parent / "references/host-compatibility.md").is_file())
+        for entry in (
+            "idea-spark/scripts/run.py",
+            "paper-search/scripts/search_papers.py",
+            "scoop-check/scripts/fetch_paper.sh",
+        ):
+            self.assertTrue((skills / entry).is_file())
+        check = (PLUGINS / "aris/skills/novelty-check/SKILL.md").read_text()
+        phase = check.split("### Phase B:", 1)[1].split("### Phase C:", 1)[0]
+        self.assertIn(
+            (ROOT / "adapters/aris/novelty-check.md").read_text().strip(), phase
+        )
+        self.assertIn("researchstudio-idea:scoop-check", phase)
+        self.assertIn("researchstudio-idea:paper-search", phase)
 
     def test_credits_and_licenses(self):
         for name, terms in TERMS.items():
@@ -101,6 +156,8 @@ class MarketplaceTests(unittest.TestCase):
             "agsci": read_json(PLUGINS / V3 / "UPSTREAM.json"),
             EVO: evo,
             "evoskills": evo["companion"],
+            "orchestra": read_json(PLUGINS / ORCHESTRA / "UPSTREAM.json"),
+            "researchstudio": read_json(PLUGINS / STUDIO / "UPSTREAM.json"),
         }
         self.assertCountEqual(actual, PINS)
         for name, pin in PINS.items():
@@ -111,7 +168,7 @@ class MarketplaceTests(unittest.TestCase):
                 body = (ROOT / ref).read_text()
                 self.assertIn(pin["repository"], body)
                 self.assertIn(pin["commit"], body)
-        for paper in ("2605.03042", "2603.08127", "2610.18933"):
+        for paper in ("2605.03042", "2603.08127", "2610.18933", "2607.04439"):
             for ref in ("CITATION.cff", "references.bib"):
                 self.assertIn(f"10.48550/arXiv.{paper}", (ROOT / ref).read_text())
 

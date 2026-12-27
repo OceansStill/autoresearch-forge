@@ -3,12 +3,14 @@ message: Cite AutoResearch Forge for the Codex integration. Cite the original so
   for each framework used. See NOTICE.md and references.bib.
 title: AutoResearch Forge
 type: software
+version: 2.0.0
 authors:
 - name: OceansStill
   website: https://github.com/OceansStill
 repository-code: https://github.com/OceansStill/autoresearch-forge
-abstract: Independent Codex plugin adapters for ARIS, EvoScientist with EvoSkills, and Agentic Scientist
-  v3. The local builder prepares three separately usable plugins from pinned sources.
+abstract: AutoResearch Forge builds five independently usable Codex plugins from pinned sources.
+  It integrates ARIS, EvoScientist with EvoSkills, Agentic Scientist v3, Orchestra AI Research
+  and ResearchStudio Idea.
 keywords:
 - codex
 - research software
@@ -80,6 +82,35 @@ references:
   year: 2026
   doi: 10.48550/arXiv.2610.18933
   url: https://arxiv.org/abs/2610.18933
+- type: article
+  title: 'ResearchStudio-Idea: An Evidence-Grounded Research-Ideation Skill Suite from ML Conference Outcomes'
+  authors:
+  - family-names: Zhao
+    given-names: Qihao
+  - family-names: Huang
+    given-names: Yangyu
+  - family-names: Dai
+    given-names: Yalun
+  - family-names: Xiao
+    given-names: Lingao
+  - family-names: Gao
+    given-names: Jianjun
+  - family-names: Zhang
+    given-names: Xin
+  - family-names: Wu
+    given-names: Wenshan
+  - family-names: Li
+    given-names: Scarlett
+  - family-names: He
+    given-names: Yang
+  - family-names: Lu
+    given-names: Yan
+  - family-names: Hui
+    given-names: Yap Kim
+  journal: arXiv
+  year: 2026
+  doi: 10.48550/arXiv.2607.04439
+  url: https://arxiv.org/abs/2607.04439
 - type: software
   title: ARIS
   authors:
@@ -118,3 +149,19 @@ references:
   repository-code: https://github.com/SakanaAI/AI-Scientist-v3
   commit: 3cc49e150a555551dbca0de88a70f641e081b466
   license: Apache-2.0
+- type: software
+  title: AI Research Skills Library
+  authors:
+  - name: Orchestra Research
+  year: 2025
+  repository-code: https://github.com/Orchestra-Research/AI-Research-SKILLs
+  commit: 773a52944ba4747a18bd4ae9ade53fff041adcbc
+  license: MIT
+- type: software
+  title: ResearchStudio-Idea
+  authors:
+  - name: ResearchStudio contributors
+  year: 2026
+  repository-code: https://github.com/microsoft/ResearchStudio
+  commit: 063f10088af49909e1a4a7ea8d29efe19633f34e
+  license: MIT
