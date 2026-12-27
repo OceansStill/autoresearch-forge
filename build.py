@@ -11,12 +11,14 @@ import subprocess
 import tarfile
 import tempfile
 
+from forge_plan import check_recipes
+from forge_registry import VERSION, build_registry
+
 ROOT = Path(__file__).resolve().parent
 ADAPTERS = ROOT / "adapters"
 PINS = json.loads((ROOT / "sources.lock.json").read_text())
 MARKET = "autoresearch-forge"
 TITLE = "AutoResearch Forge"
-VERSION = "2.0.0"
 V3 = "agentic-scientist-v3"
 ORCHESTRA = "orchestra-ai-research"
 STUDIO = "researchstudio-idea"
@@ -232,6 +234,10 @@ def build(output, sources=None):
             market / ".agents/plugins/marketplace.json",
             {"name": MARKET, "interface": {"displayName": TITLE}, "plugins": entries},
         )
+        skills = build_registry(market, PINS)
+        check_recipes(skills)
+        write(market / "registry.json", {"version": VERSION, "skills": skills})
+        print(f"Skill registry · {len(skills)} entries including two Forge launchers")
         market.rename(output)
     print(f"Built {TITLE} {VERSION} at {output}")
 

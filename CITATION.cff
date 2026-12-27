@@ -3,14 +3,14 @@ message: Cite AutoResearch Forge for the Codex integration. Cite the original so
   for each framework used. See NOTICE.md and references.bib.
 title: AutoResearch Forge
 type: software
-version: 2.0.0
+version: 3.0.0
 authors:
 - name: OceansStill
   website: https://github.com/OceansStill
 repository-code: https://github.com/OceansStill/autoresearch-forge
 abstract: AutoResearch Forge builds five independently usable Codex plugins from pinned sources.
   It integrates ARIS, EvoScientist with EvoSkills, Agentic Scientist v3, Orchestra AI Research
-  and ResearchStudio Idea.
+  and ResearchStudio Idea. Its local planner combines individual skills by research task.
 keywords:
 - codex
 - research software

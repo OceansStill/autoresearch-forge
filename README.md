@@ -1,12 +1,12 @@
 # AutoResearch Forge
 
-**v2.0.0 · Five research plugins for Codex, with a shared local research notebook.**
+**v3.0.0 · Choose skills for a research question and combine them across plugins in the same step.**
 
 [中文说明](README.zh-CN.md) · [Research workflow](#research-workflow) · [Install](#build-and-install) · [Try a project](#try-a-project) · [Changes](CHANGELOG.md) · [Cite Forge](CITATION.cff) · [BibTeX](references.bib) · [Credits](NOTICE.md) · [Licensing](LICENSE.md)
 
 Suppose an optimizer wins early in training and falls behind later. What would distinguish a better update rule from a learning rate that simply suits the first few steps? Forge gives Codex tools to develop competing explanations, check related work, design a matched test and remember what the result actually showed.
 
-## Choose the tools you need
+## Skill sources
 
 | Plugin | Codex skills | How it helps |
 | --- | ---: | --- |
@@ -16,9 +16,44 @@ Suppose an optimizer wins early in training and falls behind later. What would d
 | [Agentic Scientist v3](https://github.com/SakanaAI/AI-Scientist-v3) | 3 | Set up a task, preview an experiment, run an approved campaign and inspect results. |
 | [ARIS](https://github.com/wanshuiyin/Auto-claude-code-research-in-sleep) | 88 | Check novelty, audit experiments, evaluate claims and maintain the Research Wiki. |
 
-The marketplace has **194 Codex skills**. The 16 EvoSkills run inside EvoScientist and are counted separately. Each plugin works independently.
+The [catalog](catalog/skills.tsv) labels **223 upstream skills** across ten capabilities. Codex can use 192 directly. The other 31 run inside their host applications, including two built into EvoScientist, 16 EvoSkills and 13 internal Agentic Scientist v3 skills. Two Forge launchers bring the catalog to **225 entries**, including **194 Codex entrypoints**. The builder writes each skill's source, path, capabilities and entrypoint to `build/marketplace/registry.json`.
 
 ## Research workflow
+
+For the optimizer question, derive the update rule with `aris:formula-derivation`. Combine `orchestra-ai-research:ml-training-recipes` and `aris:experiment-plan` in one design step. To isolate the effect of one state variable, add `aris:ablation-planner` to that step.
+
+```mermaid
+flowchart TD
+    Q["Research question"] --> P["Match a template<br/>or choose skills"]
+    K["Catalog<br/>Capability and host"] --> P
+    P --> F["forge-plan.json<br/>Skills and handoffs"]
+    F --> A["Model or optimizer<br/>Derive and design<br/>matched runs"]
+    F --> B["Theory<br/>Prove and check"]
+    F --> C["Campaign<br/>Task and budget"]
+    A --> D["Deliver the design"]
+    C --> D
+    D -->|Run authorized| E["Record runs<br/>Assess evidence"]
+    E --> W["Research Wiki<br/>Update predictions"]
+    B --> W
+    W -.-> P
+    classDef default fill:#E5F2FF,stroke:#339CFF,color:#155892,stroke-width:1px,rx:14px,ry:14px,font-size:13px
+```
+
+The diagram shows three possible combinations. Each project uses only the selected steps. `forge.py plan` suggests one [built-in workflow](forge_recipes.py) using English or Chinese keywords and shows the matching terms. Specify `--workflow` to resolve ambiguous questions. **A request for a design ends with the design.** A plan grants no permission to run an experiment.
+
+| Workflow | How the skills work together |
+| --- | --- |
+| `architecture` | Combine Idea Spark with a derivation. Design matched training from initialization and ablations. |
+| `optimizer` | Derive the update rule. Control for step size, tuning budget and training horizon. |
+| `mechanism` | Connect observed behavior to paired interventions and restoration tests. |
+| `theory` | Derive, write and check a proof independently. Skip experimental design and execution. |
+| `improvement` | Start with existing failures, compare simple fixes and check for regressions. |
+| `campaign` | Start with the benchmark. Separate search scores from isolated final evaluation. |
+| `general` | Start with competing explanations when no more specific intent matches. |
+| `custom` | Choose as little as one skill. The order of `--use` defines the steps. |
+
+<details>
+<summary>See the five-plugin workflow diagram used in v2 projects</summary>
 
 ```mermaid
 flowchart TD
@@ -39,26 +74,6 @@ flowchart TD
     H --> C
     style Sources fill:none,stroke:none
     classDef default fill:#E5F2FF,stroke:#339CFF,color:#155892,stroke-width:1px,rx:14px,ry:14px,font-size:13px
-```
-
-Start with the question in `question.md`. Codex uses the [project instructions](WORKFLOW.md) to coordinate the plugins you need. You can start at any step. **A request for a design ends with the plan.** Experiments run only within the scope you authorize.
-
-<details>
-<summary>When does the workflow stop at design?</summary>
-
-```mermaid
-flowchart TD
-    Q["Research question"] --> A["Orchestra AI Research<br/>Reframe the problem"]
-    Q --> B["EvoScientist<br/>Compare explanations"]
-    A --> P["ResearchStudio Idea<br/>Propose a mechanism"]
-    B --> P
-    P --> N["ARIS + ResearchStudio<br/>Check novelty"]
-    N --> D["Agentic Scientist v3<br/>Design the test"]
-    D -->|Design only| S["Deliver the plan"]
-    D -->|Run authorized| R["Agentic Scientist v3<br/>Run the test"]
-    R --> V["ARIS<br/>Assess the evidence"]
-    V --> W[("Research Wiki")]
-    W -.->|Next study| Q
 ```
 
 </details>
@@ -84,13 +99,13 @@ When archiving, ARIS links the proposal, papers and experiment records in `resea
 Use Linux, Git, Python 3.9+ and a Codex CLI with `codex plugin`. The builder uses the standard library. It reads [pinned Git commits](sources.lock.json) and the adapters in this repository. Building and registering the plugins makes no model calls and starts no experiments.
 
 ```bash
-git clone https://github.com/OceansStill/autoresearch-forge.git autoresearch-forge-v2
-cd autoresearch-forge-v2
+git clone https://github.com/OceansStill/autoresearch-forge.git autoresearch-forge-v3
+cd autoresearch-forge-v3
 python3 build.py
 python3 -m unittest discover -s tests -v
 ```
 
-**Upgrading from v1?** Keep the previous build and project directories. After the new build passes, run `codex plugin marketplace remove autoresearch-forge` once if the old local marketplace is registered. The CLI needs the original registration removed when the source directory changes. Skip this step on a fresh installation.
+**Upgrading from v1 or v2?** Keep the previous build and project directories. After the new build passes, run `codex plugin marketplace remove autoresearch-forge` once if the old local marketplace is registered. The CLI needs the original registration removed when the source directory changes. Skip this step on a fresh installation.
 
 Run the commands below from the new repository. Omit any `plugin add` line you do not need. Avoid duplicate copies from other marketplaces. Keep the generated marketplace directory in place and open a new Codex session after registration.
 
@@ -106,22 +121,40 @@ codex plugin list --marketplace autoresearch-forge --json
 
 ## Try a project
 
-This optional step creates a **new** directory containing `question.md`, `AGENTS.md`, an empty `handoffs/` directory and a fresh ARIS `research-wiki/`. For a private question omit `--question` to enter it without putting it into shell history.
+After building, run these commands from the Forge repository. They only search and preview. For a private question omit `--question` to enter it without putting it into shell history.
 
 ```bash
-python3 forge.py init ../optimizer-study --question "Why does an optimizer lead early and fall behind later?"
-python3 forge.py status ../optimizer-study
-cd ../optimizer-study
-codex
+python3 forge.py workflows
+python3 forge.py skills --capability design
+python3 forge.py skills --provider evoscientist --kind evo-native
+python3 forge.py plan --question "Why does an optimizer lead early and fall behind later?" --through design
 ```
 
-Try this request inside Codex.
+**Compose from scratch.** This example selects two steps. Each combines skills from multiple plugins and passes along the question, relevant Wiki cards and any earlier notes in the plan.
 
-> Use Forge to reframe the question from two perspectives. Develop one mechanism and a test that separates it from a learning-rate explanation. Stop at the experiment design. Mark anything you could not verify.
+```bash
+python3 forge.py plan --workflow custom --question "Which learned parameters explain the benefit of a new block?" \
+  --use proposal=researchstudio-idea:idea-spark,aris:formula-derivation \
+  --use design=orchestra-ai-research:ml-training-recipes,aris:ablation-planner
+```
 
-This request stops at `handoffs/design.md`. For novelty work, ARIS consults ResearchStudio's Scoop Check and Paper Search when available. Idea Quality is optional. A preview or an overlap score cannot establish that a mechanism works.
+**Create and refine a project.** `init` writes `question.md`, the [project guide](WORKFLOW.md) as `AGENTS.md`, `forge-plan.json`, an empty `handoffs/` directory and a fresh `research-wiki/` in a new directory. This example replaces the proposal skills and adds ablation planning. For early exploration you can omit the literature comparison with `--skip novelty`.
 
-The notes and Wiki carry evidence between sessions. The CLI only creates the project and lists the files it finds. It does not run the models, synchronize private histories or grade research. The project includes a local Git ignore rule for all its contents. Review what you intend to share before changing it.
+```bash
+python3 forge.py init ../architecture-study --question "Which states must a recurrent architecture learn?" --through design
+python3 forge.py replan ../architecture-study --use proposal=aris:formula-derivation \
+  --add design=aris:ablation-planner
+python3 forge.py step ../architecture-study design
+python3 forge.py status ../architecture-study
+python3 forge.py doctor ../architecture-study
+```
+
+- `--use` replaces a selection or adds a new step. `--add` appends skills. Separate IDs with commas and repeat the option for different steps. `--through` includes the named final step. To extend the example, use `replan` with `--through results`. This keeps active selections and restores later steps from the template defaults. An explicit `--workflow` starts over from the chosen template. Replanning preserves old notes. Check their relevance before reuse.
+- `step` prints a single task for Codex. `status` reports selections, note presence and Wiki card counts. `doctor` checks selected local files, runtime executables and source revisions. It exits nonzero for missing or mismatched entries. Plugin enablement, credentials, model access and GPU availability remain unchecked. `skills`, `plan`, `step` and `doctor` support `--json`.
+- Native skills belong to an authorized application session or campaign phase. The entrypoint identifies the host. Forge never launches a campaign to access an internal skill or synchronizes private histories. If the optional runtime is missing, follow the setup below or use `--use evidence=aris:research-lit` in this example.
+- Start `codex` in `../architecture-study` and try “Follow forge-plan.json for design only. Match training budgets and propose an ablation that distinguishes mechanisms. Stop before training.” The project ignores all files in Git by default. Review the actual contents before sharing.
+
+**Migrating an existing project.** `status` can read v2 projects. Running `python3 forge.py replan PATH --workflow auto` explicitly backs up a stock v2 guide as `AGENTS.v2.md` and writes the new guide and plan. Migration stops on a customized guide to preserve local instructions. You can create a fresh project and merge your instructions there.
 
 ## Runtime setup
 
@@ -155,7 +188,7 @@ Keep credentials outside the repository. Verify data access, costs, hardware, pr
 
 ## Rebuild offline
 
-Use `python3 build.py --sources DIR` with Git repositories named `aris`, `agsci`, `orchestra` and `researchstudio` containing the pinned commits. Local working tree changes are ignored. Optional runtime installation still requires separate downloads. The builder preserves existing output. For another build use `--output PATH`, set `FORGE_MARKETPLACE=PATH` for tests and pass `--marketplace PATH` to `forge.py init`.
+Use `python3 build.py --sources DIR` with Git repositories named `aris`, `agsci`, `orchestra` and `researchstudio` containing the pinned commits. Local working tree changes are ignored. Optional runtime installation still requires separate downloads. The builder preserves existing output. For another build use `--output PATH`, set `FORGE_MARKETPLACE=PATH` for tests and the planner, or pass `--marketplace PATH` for an individual command.
 
 ## Cite the integration and the work you used
 

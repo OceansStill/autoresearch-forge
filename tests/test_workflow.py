@@ -3,7 +3,6 @@
 import json
 import os
 from pathlib import Path
-import re
 import subprocess
 import sys
 import tempfile
@@ -30,7 +29,7 @@ class ProjectTests(unittest.TestCase):
             capture_output=True,
             text=True,
             check=check,
-            env=dict(os.environ, HOME=str(self.folder)),
+            env=dict(os.environ, HOME=str(self.folder), FORGE_MARKETPLACE=str(MARKET)),
         )
 
     def create(self):
@@ -41,19 +40,74 @@ class ProjectTests(unittest.TestCase):
     def test_workflow_points_to_real_skills(self):
         self.create()
         guide = (self.project / "AGENTS.md").read_text()
-        references = re.findall(r"`([a-z0-9-]+):([a-z0-9-]+)`", guide)
+        self.assertIn(forge.PLAN, guide)
+        plan = forge.read_plan(self.project)
+        self.assertEqual(plan["workflow"], "general")
+        references = [
+            s["entrypoint"].split(":") for step in plan["steps"] for s in step["skills"]
+        ]
         self.assertEqual({name for name, _ in references}, set(forge_build_plugins()))
         for name, skill in references:
             self.assertTrue(
                 (MARKET / "plugins" / name / "skills" / skill / "SKILL.md").is_file(),
                 skill,
             )
-        for name, _, _ in forge.HANDOFFS:
-            self.assertIn(f"handoffs/{name}.md", guide)
+        for step in plan["steps"]:
+            self.assertIn(step["output"], guide)
         self.assertIn(self.question, (self.project / "question.md").read_text())
         self.assertNotIn(self.question, guide)
         self.assertEqual((self.project / ".gitignore").read_text().strip(), "*")
         self.assertEqual(list((self.project / "handoffs").iterdir()), [])
+
+    def test_replan_preserves_notes_and_active_selections(self):
+        self.cli(
+            "init",
+            self.project,
+            "--question",
+            "模型架构",
+            "--through",
+            "design",
+            "--skip",
+            "novelty",
+            "--add",
+            "design=aris:ablation-planner",
+        )
+        guide = self.project / "AGENTS.md"
+        guide.write_text("Private local instructions")
+        result = self.project / "handoffs/design.md"
+        result.write_text("Original notes")
+        card = self.project / "research-wiki/ideas/example.md"
+        card.write_text("First proposal")
+        self.cli("replan", self.project, "--use", "proposal=aris:formula-derivation")
+        plan = forge.read_plan(self.project)
+        self.assertEqual(plan["steps"][-1]["stage"], "design")
+        self.assertEqual(plan["steps"][-1]["skills"][-1]["id"], "aris:ablation-planner")
+        self.assertEqual(len(plan["steps"][2]["skills"]), 1)
+        self.cli("replan", self.project, "--through", "results")
+        expanded = forge.read_plan(self.project)
+        self.assertEqual(expanded["steps"][:-1], plan["steps"])
+        self.assertEqual(expanded["steps"][-1]["stage"], "results")
+        self.assertNotIn("handoffs/novelty.md", expanded["steps"][-1]["inputs"])
+        self.assertEqual(result.read_text(), "Original notes")
+        self.assertEqual(card.read_text(), "First proposal")
+        self.assertEqual(guide.read_text(), "Private local instructions")
+        bad = self.cli(
+            "replan", self.project, "--use", "design=no:such-skill", check=False
+        )
+        self.assertNotEqual(bad.returncode, 0)
+        self.assertEqual(forge.read_plan(self.project), expanded)
+
+    def test_legacy_status_and_custom_guide_protection(self):
+        self.create()
+        (self.project / forge.PLAN).unlink()
+        guide = self.project / "AGENTS.md"
+        guide.write_text("Local instructions")
+        (self.project / "handoffs/results.md").write_text("Prior results")
+        self.assertIn("found  results.md", self.cli("status", self.project).stdout)
+        error = self.cli("replan", self.project, check=False)
+        self.assertIn("Preserving custom AGENTS.md", error.stderr)
+        self.assertEqual(guide.read_text(), "Local instructions")
+        self.assertFalse((self.project / forge.PLAN).exists())
 
     def test_preserve_existing_directories(self):
         self.project.mkdir()

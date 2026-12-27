@@ -1,0 +1,226 @@
+id	kind	capabilities	description
+agentic-scientist-v3:agentic-scientist-v3	launcher	engineering,execution	Inspect the agsci runtime and preview a campaign.
+agentic-scientist-v3:create-idea	v3-native	ideation,design	Propose the next optimization and define its evaluation criteria.
+agentic-scientist-v3:draft-task	v3-native	design,engineering	Convert a task description into a runnable experiment.
+agentic-scientist-v3:edit-program	v3-native	engineering,execution	Modify a program for the next experiment.
+agentic-scientist-v3:evaluate-program	v3-native	execution,validation	Assess a candidate program in an experiment.
+agentic-scientist-v3:generate-concept-figure	v3-native	writing	Draw an editable overview diagram for a paper.
+agentic-scientist-v3:memory-log	v3-native	memory	Record discoveries, failures and follow-up hypotheses.
+agentic-scientist-v3:retrieve-references	v3-native	discovery,writing	Retrieve bibliographic references from scholarly databases.
+agentic-scientist-v3:review-paper	v3-native	validation,writing	Report manuscript revision suggestions in structured form.
+agentic-scientist-v3:run-campaign	codex	execution	Launch, monitor or resume an agsci campaign.
+agentic-scientist-v3:scientific-evidence	v3-native	validation,writing	Assemble a paper’s evidence from repository artifacts.
+agentic-scientist-v3:setup-task	codex	design,engineering	Prepare a runnable task for an agsci campaign.
+agentic-scientist-v3:validate-paper	v3-native	validation,writing	Check manuscript artifacts and compile the paper.
+agentic-scientist-v3:verify-rubrics	v3-native	validation	Check a program against its evaluation criteria.
+agentic-scientist-v3:write-paper	v3-native	writing	Draft a paper with claims linked to evaluation artifacts.
+agentic-scientist-v3:write-paper-standalone	v3-native	writing	Develop a standalone study around one supported thesis.
+aris:ablation-planner	codex	design	Plan ablations that isolate the contribution of each component.
+aris:alphaxiv	codex	discovery	Read a paper through AlphaXiv summaries and source links.
+aris:analyze-results	codex	discovery,validation	Compare experiment metrics and identify patterns and uncertainties.
+aris:arxiv	codex	discovery	Find and summarize preprints from arXiv.
+aris:auto-paper-improvement-loop	codex	writing,validation	Revise a manuscript through repeated review and compilation.
+aris:auto-review-loop	codex	validation	Coordinate successive rounds of critical research review.
+aris:auto-review-loop-llm	codex	validation	Run review rounds with an OpenAI-compatible model service.
+aris:auto-review-loop-minimax	codex	validation	Run review rounds with MiniMax.
+aris:citation-audit	codex	validation,writing	Verify the existence and attribution of cited work.
+aris:citation-crosscheck	codex	validation,writing	Cross-check references using separate bibliographic reviews.
+aris:claims-drafting	codex	writing	Draft patent claims for an invention.
+aris:comm-lit-review	codex	discovery	Survey literature in communications research.
+aris:deepxiv	codex	discovery	Search and read open papers through DeepXiv.
+aris:dse-loop	codex	design,execution	Explore hardware designs through iterative experiments.
+aris:embodiment-description	codex	writing	Describe concrete implementations for patent documents.
+aris:exa-search	codex	discovery	Retrieve web sources through Exa.
+aris:experiment-audit	codex	validation	Check experiment integrity before drawing conclusions.
+aris:experiment-bridge	codex	design,execution	Implement and run experiments from an existing plan.
+aris:experiment-plan	codex	design	Translate research claims into experiments and controls.
+aris:experiment-queue	codex	execution,engineering	Queue and retry experiments across seeds and configurations.
+aris:feishu-notify	codex	engineering	Send research notifications through Feishu or Lark.
+aris:figure-description	codex	writing	Describe patent drawings in formal language.
+aris:figure-spec	codex	writing	Create technical diagrams from a structured specification.
+aris:firecrawl-search	codex	discovery	Extract web pages as Markdown through Firecrawl.
+aris:formula-derivation	codex	theory	Derive formulas and relate assumptions to predictions.
+aris:gemini-search	codex	discovery	Find related papers with Gemini.
+aris:grant-proposal	codex	writing	Develop a grant application from research ideas and evidence.
+aris:idea-creator	codex	discovery,ideation	Generate and rank candidate research ideas.
+aris:idea-discovery	codex	discovery,ideation,novelty,design	Develop a research direction through literature and pilot studies.
+aris:idea-discovery-robot	codex	discovery,ideation,design	Explore research directions for robotics and embodied AI.
+aris:integrity-forensics	codex	validation	Check numerical evidence for signs of integrity problems.
+aris:interview-cheatsheet	codex	writing	Summarize machine learning concepts for interviews in Chinese.
+aris:invention-structuring	codex	ideation,writing	Turn an invention idea into a structured disclosure.
+aris:jurisdiction-format	codex	writing	Format patent documents for a chosen jurisdiction.
+aris:keenable-search	codex	discovery	Search and fetch web pages with Keenable.
+aris:kill-argument	codex	validation	Develop and examine the strongest case against a proposal.
+aris:lean-formalize	codex	theory,validation	Formalize or check mathematical arguments in Lean.
+aris:mermaid-diagram	codex	writing	Draft and check Mermaid diagrams.
+aris:meta-apply	codex	engineering	Apply approved changes to ARIS skills and workflows.
+aris:meta-optimize	codex	memory,engineering	Use prior skill usage to propose workflow improvements.
+aris:monitor-experiment	codex	execution	Track progress and collect experimental results.
+aris:novelty-check	codex	novelty	Compare a proposed contribution against recent research.
+aris:openalex	codex	discovery	Explore publication and citation data through OpenAlex.
+aris:overleaf-sync	codex	writing,engineering	Synchronize a paper directory with Overleaf.
+aris:paper-claim-audit	codex	validation,writing	Trace manuscript claims back to research evidence.
+aris:paper-compile	codex	writing	Compile a LaTeX manuscript and resolve errors.
+aris:paper-figure	codex	writing	Plot experiment results and prepare tables.
+aris:paper-illustration	codex	writing	Create research illustrations with Gemini.
+aris:paper-illustration-image2	codex	writing	Create academic illustrations through a Codex image bridge.
+aris:paper-plan	codex	writing	Outline a manuscript from findings and reviews.
+aris:paper-poster	codex	writing	Redirect legacy poster requests to paper-poster-html.
+aris:paper-poster-html	codex	writing	Prepare a conference poster in HTML.
+aris:paper-slides	codex	writing	Convert a paper into Beamer and PowerPoint slides.
+aris:paper-talk	codex	writing	Develop a conference talk and slide deck.
+aris:paper-write	codex	writing	Draft LaTeX sections from an existing outline.
+aris:paper-writing	codex	writing	Produce a submission draft from a research report.
+aris:patent-novelty-check	codex	novelty	Assess originality and non-obviousness against prior art.
+aris:patent-pipeline	codex	writing	Prepare a patent application from an invention description.
+aris:patent-review	codex	validation,writing	Review patent documents from an examiner’s perspective.
+aris:pixel-art	codex	writing	Draw pixel art in SVG for presentations and documentation.
+aris:prior-art-search	codex	discovery,novelty	Search patents and publications for earlier inventions.
+aris:proof-checker	codex	theory,validation	Inspect proofs for gaps and propose repairs.
+aris:proof-orchestrator	codex	theory,memory	Manage mathematical proof work across multiple sessions.
+aris:proof-writer	codex	theory,writing	Develop mathematical proofs for research claims.
+aris:qzcli	codex	execution,engineering	Manage Qizhi compute jobs with qzcli.
+aris:rebuttal	codex	writing	Respond to reviewer comments using supporting evidence.
+aris:render-html	codex	writing	Convert research records into HTML.
+aris:research-implement-feature	codex	engineering	Implement a research feature end to end.
+aris:research-lit	codex	discovery	Find relevant papers and synthesize their findings.
+aris:research-pipeline	codex	discovery,ideation,design,execution,validation	Coordinate research from an initial direction through experiments and review.
+aris:research-refine	codex	ideation,design	Refine a research question into an implementable proposal.
+aris:research-refine-pipeline	codex	ideation,design	Develop a proposal and its experimental plan.
+aris:research-review	codex	validation	Request a critical review of a research project.
+aris:research-wiki	codex	memory	Connect papers, ideas, experiments and claims in a research wiki.
+aris:resubmit-pipeline	codex	writing	Adapt an existing paper for another venue.
+aris:result-to-claim	codex	validation	Decide which claims the experimental evidence supports.
+aris:run-experiment	codex	execution	Launch experiments on local or remote hardware.
+aris:semantic-scholar	codex	discovery	Find published research through Semantic Scholar.
+aris:serverless-modal	codex	execution,engineering	Run GPU workloads using Modal.
+aris:slides-polish	codex	writing	Review and improve a slide deck page by page.
+aris:specification-writing	codex	writing	Prepare a patent specification from claims and disclosure.
+aris:system-profile	codex	engineering	Profile compute, memory and communication performance.
+aris:training-check	codex	execution,validation	Monitor training metrics for signs of trouble.
+aris:vast-gpu	codex	execution,engineering	Manage GPU instances on Vast.ai.
+aris:web-debug-search	codex	engineering,discovery	Look up technical issues across repositories and documentation.
+aris:webrouter-search	codex	discovery	Retrieve web pages and papers through WebRouter.
+aris:wiki-enrich	codex	memory,discovery	Expand research wiki entries with details from papers.
+aris:writing-systems-papers	codex	writing	Structure a systems manuscript at paragraph level.
+evoscientist:evoscientist	launcher	execution,memory	Start EvoScientist and manage workspaces, sessions and skills.
+evoscientist:find-skills	evo-native	engineering	Find existing agent skills in the public ecosystem.
+evoscientist:skill-creator	evo-native	engineering	Author, evaluate and refine agent skills.
+evoskills:academic-slides	evo-native	writing	Create slides and prepare an academic presentation.
+evoskills:evo-memory	evo-native	memory,discovery	Recall and update lessons from ideation and experiments.
+evoskills:evomath-tao	evo-native	theory,validation	Prove a mathematical claim or audit a proposed proof.
+evoskills:experiment-craft	evo-native	discovery,design,validation	Diagnose an existing experiment and design its next iteration.
+evoskills:experiment-iterative-coder	evo-native	engineering,execution	Refine experiment code through implementation and testing cycles.
+evoskills:experiment-pipeline	evo-native	design,execution	Manage experiment stages and decide when to advance.
+evoskills:nano-banana	evo-native	writing	Generate slides and illustrations with Gemini.
+evoskills:paper-figures	evo-native	writing	Plot tabular results with reproducible scripts.
+evoskills:paper-graph	evo-native	discovery	Trace how research methods evolved across papers.
+evoskills:paper-navigator	evo-native	discovery	Find and read papers by topic or citation links.
+evoskills:paper-planning	evo-native	writing	Plan the argument and structure of a paper.
+evoskills:paper-rebuttal	evo-native	writing	Analyze peer reviews and draft responses.
+evoskills:paper-review	evo-native	writing,validation	Stress-test a manuscript before submission.
+evoskills:paper-writing	evo-native	writing	Develop individual sections of an academic paper.
+evoskills:research-ideation	evo-native	discovery,ideation	Generate and compare ideas from multiple research perspectives.
+evoskills:research-survey	evo-native	discovery,writing	Synthesize collected papers into a literature survey.
+orchestra-ai-research:academic-plotting	codex	writing	Plot research findings for publication.
+orchestra-ai-research:ara-compiler	codex	memory	Organize research inputs into structured ARA records.
+orchestra-ai-research:ara-research-manager	codex	memory	Record decisions and evidence after a research task.
+orchestra-ai-research:ara-rigor-reviewer	codex	validation	Assess reasoning and evidence in ARA records.
+orchestra-ai-research:audiocraft-audio-generation	codex	engineering	Build audio generation workflows with AudioCraft.
+orchestra-ai-research:autogpt-agents	codex	engineering	Build and deploy automated agents with AutoGPT.
+orchestra-ai-research:autoresearch	codex	design,execution,validation	Coordinate research iterations and synthesize experimental findings.
+orchestra-ai-research:awq-quantization	codex	engineering	Quantize language model weights using AWQ.
+orchestra-ai-research:axolotl	codex	engineering,execution	Configure fine-tuning runs with Axolotl.
+orchestra-ai-research:blip-2-vision-language	codex	engineering	Work with images and text using BLIP-2.
+orchestra-ai-research:brainstorming-research-ideas	codex	discovery,ideation	Explore multiple research directions and questions.
+orchestra-ai-research:chroma	codex	engineering,memory	Store and retrieve embeddings with Chroma.
+orchestra-ai-research:clip	codex	engineering	Connect visual and textual features with CLIP.
+orchestra-ai-research:constitutional-ai	codex	design,engineering	Design AI feedback using explicit behavioral principles.
+orchestra-ai-research:creative-thinking-for-research	codex	discovery,ideation	Apply creative thinking techniques to generate research hypotheses.
+orchestra-ai-research:crewai-multi-agent	codex	engineering	Coordinate multiple agents with CrewAI.
+orchestra-ai-research:deepspeed	codex	engineering,execution	Scale neural network training with DeepSpeed.
+orchestra-ai-research:distributed-llm-pretraining-torchtitan	codex	engineering,execution	Configure distributed pretraining using TorchTitan.
+orchestra-ai-research:dspy	codex	engineering	Optimize language model programs with DSPy.
+orchestra-ai-research:evaluating-code-models	codex	validation	Evaluate models on code generation benchmarks.
+orchestra-ai-research:evaluating-cosmos-policy	codex	validation	Test Cosmos Policy on robotics tasks.
+orchestra-ai-research:evaluating-llms-harness	codex	validation	Evaluate language models with the LM Evaluation Harness.
+orchestra-ai-research:evolving-ai-agents	codex	design,engineering	Design iterative optimization for AI agents.
+orchestra-ai-research:experiment-tracking-swanlab	codex	engineering,memory	Record experimental metrics with SwanLab.
+orchestra-ai-research:faiss	codex	engineering	Index and search vectors using FAISS.
+orchestra-ai-research:fine-tuning-openvla-oft	codex	engineering,execution	Fine-tune and evaluate OpenVLA-OFT robot policies.
+orchestra-ai-research:fine-tuning-serving-openpi	codex	engineering,execution	Train and serve OpenPI robot policies.
+orchestra-ai-research:fine-tuning-with-trl	codex	engineering,execution	Fine-tune language models using TRL.
+orchestra-ai-research:gguf-quantization	codex	engineering	Convert and quantize model weights for GGUF.
+orchestra-ai-research:gptq	codex	engineering	Apply GPTQ weight quantization.
+orchestra-ai-research:grpo-rl-training	codex	design,engineering,execution	Train using group relative policy optimization.
+orchestra-ai-research:guidance	codex	engineering	Constrain model generation using Guidance.
+orchestra-ai-research:hqq-quantization	codex	engineering	Quantize model weights with HQQ.
+orchestra-ai-research:huggingface-accelerate	codex	engineering,execution	Launch distributed training with Hugging Face Accelerate.
+orchestra-ai-research:huggingface-tokenizers	codex	engineering	Build and train tokenizers with Hugging Face.
+orchestra-ai-research:implementing-llms-litgpt	codex	engineering,execution	Implement and train language models with LitGPT.
+orchestra-ai-research:instructor	codex	engineering	Extract structured model responses with Instructor.
+orchestra-ai-research:knowledge-distillation	codex	design,engineering	Transfer knowledge from a teacher model to a student.
+orchestra-ai-research:lambda-labs-gpu-cloud	codex	engineering,execution	Configure GPU workloads on Lambda Cloud.
+orchestra-ai-research:langchain	codex	engineering	Build language model applications with LangChain.
+orchestra-ai-research:langsmith-observability	codex	engineering,validation	Trace and evaluate LLM applications with LangSmith.
+orchestra-ai-research:llama-cpp	codex	engineering	Run local inference using llama.cpp.
+orchestra-ai-research:llama-factory	codex	engineering,execution	Configure model training with LLaMA-Factory.
+orchestra-ai-research:llamaguard	codex	engineering,validation	Classify model inputs and outputs with Llama Guard.
+orchestra-ai-research:llamaindex	codex	engineering	Build retrieval applications with LlamaIndex.
+orchestra-ai-research:llava	codex	engineering	Combine vision and language using LLaVA.
+orchestra-ai-research:long-context	codex	design,engineering	Explore methods for extending model context length.
+orchestra-ai-research:mamba-architecture	codex	design,engineering	Implement state space sequence models with Mamba.
+orchestra-ai-research:miles-rl-training	codex	engineering,execution	Configure reinforcement learning with miles.
+orchestra-ai-research:ml-paper-writing	codex	writing	Plan and draft machine learning papers.
+orchestra-ai-research:ml-training-recipes	codex	design,engineering,execution	Choose PyTorch training configurations and optimization strategies.
+orchestra-ai-research:mlflow	codex	engineering,memory	Track experiments and models using MLflow.
+orchestra-ai-research:modal-serverless-gpu	codex	engineering,execution	Run serverless GPU jobs using Modal.
+orchestra-ai-research:model-merging	codex	design,engineering	Combine weights from trained models.
+orchestra-ai-research:model-pruning	codex	design,engineering	Reduce model size by removing parameters or structures.
+orchestra-ai-research:moe-training	codex	design,engineering,execution	Design and train mixture-of-experts models.
+orchestra-ai-research:nanogpt	codex	engineering,execution	Train small language models with nanoGPT.
+orchestra-ai-research:nemo-curator	codex	engineering	Prepare training datasets using NeMo Curator.
+orchestra-ai-research:nemo-evaluator-sdk	codex	validation	Run model evaluations using NeMo Evaluator SDK.
+orchestra-ai-research:nemo-guardrails	codex	engineering	Configure conversational safeguards with NeMo Guardrails.
+orchestra-ai-research:nnsight-remote-interpretability	codex	design,validation	Inspect neural network activations with nnsight.
+orchestra-ai-research:openrlhf-training	codex	engineering,execution	Run reinforcement learning with OpenRLHF.
+orchestra-ai-research:optimizing-attention-flash	codex	engineering	Accelerate attention computation with FlashAttention.
+orchestra-ai-research:outlines	codex	engineering	Constrain outputs to structured formats with Outlines.
+orchestra-ai-research:peft-fine-tuning	codex	design,engineering,execution	Fine-tune models using parameter-efficient adapters.
+orchestra-ai-research:phoenix-observability	codex	engineering,validation	Trace and evaluate model applications using Phoenix.
+orchestra-ai-research:pinecone	codex	engineering,memory	Manage vector storage and retrieval with Pinecone.
+orchestra-ai-research:presenting-conference-talks	codex	writing	Prepare and deliver a research talk.
+orchestra-ai-research:prompt-guard	codex	engineering,validation	Classify risky prompts with Prompt Guard.
+orchestra-ai-research:pytorch-fsdp2	codex	engineering,execution	Train sharded models with PyTorch FSDP2.
+orchestra-ai-research:pytorch-lightning	codex	engineering,execution	Organize training code using PyTorch Lightning.
+orchestra-ai-research:pyvene-interventions	codex	design,validation	Design causal interventions on PyTorch models with pyvene.
+orchestra-ai-research:qdrant-vector-search	codex	engineering,memory	Store and search embeddings with Qdrant.
+orchestra-ai-research:quantizing-models-bitsandbytes	codex	engineering	Apply low-bit model quantization with bitsandbytes.
+orchestra-ai-research:ray-data	codex	engineering	Build scalable data pipelines with Ray Data.
+orchestra-ai-research:ray-train	codex	engineering,execution	Coordinate distributed training with Ray Train.
+orchestra-ai-research:rwkv-architecture	codex	design,engineering	Implement recurrent language models using RWKV.
+orchestra-ai-research:segment-anything-model	codex	engineering	Perform image segmentation with SAM.
+orchestra-ai-research:sentence-transformers	codex	engineering	Encode and compare sentences with Sentence Transformers.
+orchestra-ai-research:sentencepiece	codex	engineering	Train and apply subword tokenizers with SentencePiece.
+orchestra-ai-research:serving-llms-vllm	codex	engineering	Serve language models with vLLM.
+orchestra-ai-research:sglang	codex	engineering	Configure language model serving with SGLang.
+orchestra-ai-research:simpo-training	codex	design,execution	Train models with simple preference optimization.
+orchestra-ai-research:skypilot-multi-cloud-orchestration	codex	engineering,execution	Orchestrate workloads across clouds with SkyPilot.
+orchestra-ai-research:slime-rl-training	codex	engineering,execution	Configure reinforcement learning with slime.
+orchestra-ai-research:sparse-autoencoder-training	codex	design,execution,validation	Train sparse autoencoders to study learned features.
+orchestra-ai-research:speculative-decoding	codex	design,engineering	Accelerate inference using draft token proposals.
+orchestra-ai-research:stable-diffusion-image-generation	codex	engineering	Generate images with Stable Diffusion.
+orchestra-ai-research:systems-paper-writing	codex	writing	Develop a paper for systems research venues.
+orchestra-ai-research:tensorboard	codex	engineering,validation	Visualize and compare training runs with TensorBoard.
+orchestra-ai-research:tensorrt-llm	codex	engineering	Optimize language model deployment with TensorRT-LLM.
+orchestra-ai-research:torchforge-rl-training	codex	engineering,execution	Configure reinforcement learning runs with TorchForge.
+orchestra-ai-research:training-llms-megatron	codex	engineering,execution	Train large language models with Megatron.
+orchestra-ai-research:transformer-lens-interpretability	codex	design,validation	Inspect Transformer internals with TransformerLens.
+orchestra-ai-research:unsloth	codex	engineering,execution	Fine-tune models using Unsloth.
+orchestra-ai-research:verl-rl-training	codex	engineering,execution	Train models with the verl reinforcement learning framework.
+orchestra-ai-research:weights-and-biases	codex	engineering,memory	Track metrics and artifacts using Weights & Biases.
+orchestra-ai-research:whisper	codex	engineering	Transcribe speech with Whisper.
+researchstudio-idea:idea-quality	codex	validation	Evaluate the quality of an early research proposal.
+researchstudio-idea:idea-spark	codex	ideation	Develop one testable idea and a concrete method.
+researchstudio-idea:paper-search	codex	discovery,novelty	Find related publications across academic databases.
+researchstudio-idea:scoop-check	codex	novelty	Check a proposed contribution for overlap with prior work.

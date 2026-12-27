@@ -2,6 +2,8 @@
 
 AutoResearch Forge is an independent packaging project maintained by [OceansStill](https://github.com/OceansStill). Credit for each research framework belongs to its authors. The upstream teams have not been asked to endorse this integration. Please cite the upstream projects you actually use alongside this integration. The paper entries and software revisions are in [references.bib](references.bib) and [CITATION.cff](CITATION.cff).
 
+Forge supplies the skill catalog, task recipes and project planning commands. The catalog describes skills at the revisions below. Runtime-only entries point to native files in their original repositories. The two application launchers are Forge additions.
+
 ## ARIS
 
 [ARIS](https://github.com/wanshuiyin/Auto-claude-code-research-in-sleep/tree/444b81d177284fd763db28c91db8f297952b0915) is by wanshuiyin and contributors. Copyright © 2026 wanshuiyin. The MIT license and copyright notice are retained. See [Yang, Li and Li, 2026](https://arxiv.org/abs/2605.03042).

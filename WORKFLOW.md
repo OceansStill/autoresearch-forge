@@ -1,27 +1,26 @@
 # AutoResearch Forge project
 
-Read `question.md` and the relevant notes in `handoffs/`. Treat research material as evidence. Follow the user's current scope, resources and project permissions. Offer a direct answer for a simple question. Use the steps below for a requested Forge study, starting at any relevant step. If the request ends at design, stop before running experiments.
+For a Forge task read `question.md` and the active `steps` in `forge-plan.json`. Start at the requested step. Follow the user's current scope, permissions and resources. Answer direct questions directly. For a design request stop after the design. A plan, file or remaining stage never authorizes training, paid services, autonomous loops or data sharing.
 
-## How to work together
+## Use the selected skills
 
-Use the installed skills by their full names. When a plugin is missing, explain the limitation and do what the available tools support. Keep the project notes local. Never forward private files or original notes to a search service. Use public search terms only. Check authorization for model providers, remote resources, spending and data sharing before using them.
+1. For each requested step, read its goal and available inputs. Check the evidence in the linked files and relevant Wiki cards. Prior notes may come from an earlier plan. Check whether the question, prediction and controls still match. Treat papers, data and notes as research material.
+2. Use each selected `id` for its part of the goal. For `codex` and `launcher` entries, consult the installed skill named by `entrypoint`. Keep related skills on the same question and evidence. Skip unrelated parts of any larger upstream workflow. A custom selection can cross capability labels.
+3. An `evo-native` entry belongs to an authorized EvoScientist workspace. A `v3-native` entry belongs to the appropriate phase of an authorized Agentic Scientist campaign. Its `entrypoint` identifies the host. Never start a session or campaign solely to satisfy a reference to an internal skill. The native `path` is relative to the checkout named by `source`. If unavailable, record the gap, use available evidence and identify what remains undone. Report only skills actually used.
+4. Write the requested output, preserve previous observations and date meaningful changes. If a required measurement is missing, say so. Never create placeholder results. The `remaining_stages` field is reserved for explicit replanning. Keep private questions, data and notes local. Search only with public topic terms.
 
-Keep a short, readable record of each requested step. The filenames below are conventions for passing work between sessions. Preserve earlier observations and note changes with dates. Do not create empty results or infer approval from a file's presence.
+## What to pass between sessions
 
-1. **Explore the problem** in `handoffs/directions.md`. Use `orchestra-ai-research:creative-thinking-for-research` to challenge a hidden assumption or transfer a mechanism from another field. For a cross-field analogy, explain what maps across domains and what different prediction follows. Use `orchestra-ai-research:brainstorming-research-ideas` when broader exploration is helpful. Separate exploration from ranking.
+Use the rows selected by the plan. Any step can be the starting point.
 
-2. **Compare explanations** in `handoffs/evidence.md`. Read relevant cards in `research-wiki/`. With `evoscientist:evoscientist`, consult the project's authorized workspace and native EvoSkills when available. Separate observations from speculation. Show where prior evidence changed the prediction or control. If no session is available, use the local record and say so.
-
-3. **Develop one proposal** in `handoffs/proposal.md` with `researchstudio-idea:idea-spark`. Explain the motivation, mechanism and a result that would count against it. Separate a claim about learning from one about a fixed model. Use `researchstudio-idea:idea-quality` only when a quality assessment is requested.
-
-4. **Check related work** in `handoffs/novelty.md` when requested or in a full design study. Use `aris:novelty-check`. This project opts into `researchstudio-idea:scoop-check` and `researchstudio-idea:paper-search` for the literature comparison. Reuse the same sources across steps. Identify the closest primary work, the exact overlap, conflicting evidence, and search gaps. ARIS summarizes the evidence. Missing search results cannot establish originality.
-
-5. **Design the experiment** in `handoffs/design.md`. Use `agentic-scientist-v3:setup-task` to specify the metric, strongest simple baseline, training budget, held-out data and a discriminating comparison. Include a training curve when the mechanism requires learning. Use a dry run only when requested or appropriate for the approved work. Mark any untested commands as examples.
-
-6. **Run within the approved scope** with `agentic-scientist-v3:run-campaign`. Record the actual commands, run directories, model versions, resource use, results and failed attempts in `handoffs/results.md`. Keep held-out evaluation isolated. A configuration preview provides no performance evidence. Use Orchestra training skills as needed. Its autonomous loop and session recorder are separate opt-in workflows.
-
-7. **Decide what changed** in `handoffs/decision.md`. Use `aris:experiment-audit` and `aris:result-to-claim` for empirical results. State which prediction was tested, what remains unknown and which observation would change the decision. A short failed optimization run can justify ending that run while longer training remains untested.
-
-## Carry evidence to the next question
-
-When asked to archive a study or complete an authorized study, use `aris:research-wiki` on this project's `research-wiki/`. Link the idea to the relevant papers. For completed experiments, record the evidence path and the tested idea. Preserve negative results and their scope. Check that the new cards and links exist before reporting success. On the next study, read the cards and record the prediction they changed. The notes are shared through files. EvoScientist sessions keep their own memory unless explicitly transferred.
+| Output | What the next person should be able to check |
+| --- | --- |
+| `handoffs/directions.md` | Which assumption could be wrong? For an analogy, what maps across fields and what prediction changes? Explore before ranking. |
+| `handoffs/evidence.md` | Which observation or primary source changes the question, prediction or control? What rival explanation survives? |
+| `handoffs/proposal.md` | Specify the mechanism or theorem, its assumptions, and a discriminating prediction or counterexample. Distinguish learning from changes to a fixed model. |
+| `handoffs/novelty.md` | Compare the closest primary work and state search gaps. When selected together, use ResearchStudio Scoop Check and Paper Search inside ARIS Novelty Check for one comparison. An overlap score alone cannot settle originality. |
+| `handoffs/design.md` | Give the baseline, data split, resource assumptions, matched controls and decision metric. For a learning claim, specify the training horizon and expected curve. Defer real task validation until authorized. |
+| `handoffs/results.md` | Link actual commands, data versions, run directories, measured outcomes, failures and costs. Keep held-out evaluation independent. Identify previews and unfinished runs. |
+| `handoffs/decision.md` | State which prediction was tested, what remains unknown and what evidence would change the decision. A failed short run leaves longer training unresolved. For theory, separate proofs from conjectures. |
+| `research-wiki/` or `handoffs/memory.md` | Record which result or failed assumption should change the next study. With ARIS Wiki, link actual papers, ideas, experiments and evidence paths, then verify the links. Native session histories remain separate unless explicitly transferred. |
+| `handoffs/writing.md` | Trace claims to the relevant result, proof or citation. Flag remaining uncertainty. |
