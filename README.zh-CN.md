@@ -1,6 +1,6 @@
 # AutoResearch Forge
 
-**v3.3.0 · 按研究问题挑选技能，把不同插件的技能组合在同一步。**
+**v3.4.0 · 按研究问题挑选技能，把不同插件的技能组合在同一步。**
 
 [English](README.md) · [Forge Atlas](#forge-atlas) · [工作流设计来源](#工作流设计来源) · [科研工作流](#科研工作流) · [构建和安装](#构建和安装) · [试用项目](#试用一个研究项目) · [更新记录](CHANGELOG.md) · [引用 Forge](CITATION.cff) · [BibTeX](references.bib) · [作者与改动声明](NOTICE.md) · [许可说明](LICENSE.md)
 
@@ -45,8 +45,9 @@ flowchart TD
     X --> I
     G --> I["Orchestra + EvoSkills<br/>发散问题与竞争解释"]
     G -.-> J["可选 Arena<br/>独立构思与盲评"]
-    J -.-> I
-    I --> M["Idea Spark + ARIS<br/>固定候选版本并推导机制"]
+    I --> V["候选机制并排比较<br/>操作、假设、预测与学习窗口"]
+    J -.-> V
+    V --> M["Idea Spark + ARIS<br/>固定候选版本并推导机制"]
     M --> A["架构与优化器<br/>推导机制与训练对照"]
     F --> B["理论研究<br/>推导、证明与复核"]
     F --> C["实验搜索<br/>任务、预算与评测"]
@@ -57,6 +58,7 @@ flowchart TD
     R --> W["Research Wiki<br/>更新下一轮预测"]
     B --> W
     W -.-> G
+    W -.-> V
     W -.-> H["不同改动反复失效<br/>重新检查共同前提"]
     H -.-> G
     classDef default fill:#E5F2FF,stroke:#339CFF,color:#155892,stroke-width:1px,rx:14px,ry:14px,font-size:13px
@@ -153,6 +155,27 @@ python3 forge.py audit-prompts
 
 用 `--prompt directions=none` 可以清空该步的提示列表。需要独立构思时，可以用 [Arena 分发独立任务书并盲评](docs/discovery.md#independent-drafts)，也可以对同一问题比较三种提示。[离线消融](evals/offline.json)只衡量任务范围识别和重复失败提醒，科研原创性仍需用实际方案检验。
 
+### 并排研究多个机制
+
+假设循环模型学会了在部分样本上保留旧状态。一个简单的竞争解释是所有样本的更新幅度都变小了。把这两种解释保留下来，比较它们在更新幅度配平后各自预测什么。用[候选记录](docs/evidence.md#keep-competing-mechanisms-in-view)关联每条路线的原始草案、Idea Spark 卡片、实验结果和审查。
+
+```bash
+python3 forge.py init ../state-study --question "基于机制分析，设计循环模型的新架构，只做实验设计"
+python3 forge.py evidence candidate ../state-study retain \
+  --operation "根据旧状态调节新信息的写入量" --assumption "有用的旧信息可以被识别" \
+  --prediction "配平更新幅度后仍有选择性收益" --horizon "比较第 500 和 1000 步"
+python3 forge.py evidence candidate ../state-study scale \
+  --operation "使用固定的残差系数" --assumption "收益完全来自缩小步长" \
+  --prediction "配平更新幅度后差距消失" --horizon "比较同样两个时间点"
+python3 forge.py step ../state-study proposal
+python3 forge.py step ../state-study design --candidate retain
+```
+
+- 同一个问题可以保留多个候选。指定 `--candidate` 后，从提案到裁决的记录分开存放。先找出各个候选会给出不同预测的条件，观察到新证据后再比较。
+- [Arena](docs/discovery.md#compare-existing-outputs) 可以匿名比较三个工作流的已有输出。评审可将等价机制分组，未判定的机制数保持未知。
+- 在 [训练计划](docs/training.md) 中设置 `"learning_window": [500, 1000]`，并把两端加入 `horizons`。报告分开显示计划完成情况、预测窗口覆盖情况和各随机种子的配对差值。覆盖窗口本身不能证明收益。
+- “先不要查新”省略独立查新步骤，Idea Spark 仍可能内部检索。只想使用已有材料时，明确写“不要联网或检索”。请核对手动指定的技能是否符合要求。
+
 ### 用一个问题串起多次会话
 
 以上面的优化器为例，关键问题是让基线每一步的参数更新幅度与新方法相当后，新方法是否仍能在训练初期领先。Codex 按任务需要写下交接记录，下一次会话可以沿着同一个问题继续。
@@ -242,7 +265,7 @@ python3 forge.py doctor ../architecture-study --stage design
 - 原生技能须在相应应用的授权会话或实验阶段使用。目录中的宿主入口仅标明访问方式。Forge 不会为某个内部技能启动整个实验，也不会自动同步私人历史。若缺少可选运行环境，可按下方说明安装，或用 `--use evidence=aris:research-lit` 调整此例。
 - 在 `../architecture-study` 启动 `codex` 后，可以请它“按照 forge-plan.json，只做 design，给出配平训练预算和区分机制的消融，不启动训练”。项目默认通过 `.gitignore` 忽略全部内容，分享前请检查实际文件。
 
-**旧项目迁移**。`status` 支持 v2、v3.0、v3.1 和 v3.2。核对自选技能后，用 `replan PROJECT --workflow auto` 采用新版默认组合并备份未修改的旧版指引。v3 的自定义指引保留原样。无计划且有自定义指引的旧项目需手动合并。新项目会写入 ARIS 只读角色文件。
+**旧项目迁移**。`status` 支持 v2、v3.0、v3.1、v3.2 和 v3.3。核对自选技能后，用 `replan PROJECT --workflow auto` 采用新版默认组合并备份未修改的旧版指引。v3 的自定义指引保留原样。无计划且有自定义指引的旧项目需手动合并。新项目会写入 ARIS 只读角色文件。
 
 ## 额外运行环境
 

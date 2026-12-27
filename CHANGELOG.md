@@ -1,5 +1,14 @@
 # AutoResearch Forge changes
 
+## 3.4.0
+
+- Route forward state updates separately from optimizer updates, including when diagnosis supplies background for a new architecture. Recognize more English and Chinese stopping points and requests to omit novelty checks or retrieval. Explicit choices still take precedence.
+- Keep [competing mechanisms](docs/evidence.md#keep-competing-mechanisms-in-view) visible together. Use `--candidate` to follow one derivation, its Idea Spark card, measured comparisons and review. Preserve earlier unlabelled Spark runs by directory.
+- [Blindly compare three existing outputs](docs/discovery.md#compare-existing-outputs) from Forge or other workflows. Reviewers can group mathematically equivalent drafts. Text counts and judgments about mechanisms are recorded separately.
+- [Declare a learning window](docs/training.md) before training. Compare paired differences by seed and inspect their spread. A complete run can still miss the predicted effect window.
+- Link equivalent predictions with an optional claim ID. Keep incompatible windows separate. A [rechecked native final](docs/evidence.md#when-two-changes-miss-a-prediction) can contribute to a premise reminder when a researcher records how it tested the prediction.
+- Build in a fresh directory for the new registry. Existing v3 plans remain readable. Replanning preserves custom guides and backs up unchanged v3.2 and v3.3 guides. No upstream pins or skill counts changed.
+
 ## 3.3.0
 
 - Add [Forge Atlas](docs/atlas.md), an optional sixth plugin with three original skills for finding phenomena, comparing evidence and deriving testable mechanisms. The catalog now contains 228 entries, including 197 Codex entrypoints.

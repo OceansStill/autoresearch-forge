@@ -40,23 +40,51 @@ python3 forge.py evidence learn ../demo --source runs/clipping.md --reason faile
 python3 forge.py step ../demo proposal
 ```
 
-Forge matches the same question, workflow, scope, premise and earlier prediction. Keep these descriptions consistent. It compares distinct fix names, source hashes and study IDs. A matching pair surfaces an advisory with two ledger references in `directions`, `evidence`, `proposal` or `decision`. It cannot reject a direction, schedule another run or change the research decision.
+Forge matches the same question, workflow, scope, premise and earlier prediction. Use the same [claim ID](evidence.md#when-two-changes-miss-a-prediction) for equivalent wording. A final English or Chinese period has no effect. It compares distinct fix names, source hashes and study IDs. A matching pair surfaces an advisory with two ledger references in `directions`, `evidence`, `proposal` or `decision`. It cannot reject a direction, schedule another run or change the research decision.
 
 Use `--reason undertrained`, `implementation` or `inconclusive` when appropriate. Changed sources, synthetic reports, incomplete studies, unknown training provenance and reversals across horizons cannot trigger the cue. Local validation applies only to its recorded horizon. A plain text file is an investigator's attestation. Forge cannot infer from prose whether the controls were sound or two observations were statistically independent. See [evidence handoffs](evidence.md).
 
 ## Independent drafts
 
+Suppose one answer doubles the input, a second adds it to itself and a third squares it. Under ordinary arithmetic, the first two predict the same result. An input of 3 separates both from the third. A reviewer can group the two equivalent answers and still prefer the one with a clearer test.
+
 ```bash
 python3 forge.py arena prepare ../demo alternatives
 ```
 
-The three local packets in `../demo/arena/alternatives/{1,2,3}/brief.md` start from the same question. One starts from first principles, another borrows an idea from another field and a third develops a simple rival. Include common evidence with repeated `--source PATH` arguments relative to the project. Only supply material appropriate for every participant. `--stage proposal` or `--stage evidence` selects a different active step.
+The three briefs in `../demo/arena/alternatives/{1,2,3}/brief.md` share the question, step goal and selected prompts. Add common evidence with repeated `--source PATH` arguments relative to the project. Arena leaves plugin instructions and other project evidence out of the briefs. Choose an active step with `--stage directions` (default), `--stage proposal` or `--stage evidence`.
 
-1. Give **only one brief** to each fresh, authorized context. Keep the project, other responses and key out of those contexts. Save each unsigned reply as `answer.md` beside its brief. Inspect for self-identification. Forge prepares files locally and cannot enforce isolation or remove identifying clues in prose.
-2. Run `python3 forge.py arena compare ../demo alternatives`. Give only `review.md` to a fresh reviewer. Answers appear in randomized order. Assess their importance, proposed mechanisms, discriminating predictions and evidence limits. Record convergence if drafts coincide.
-3. Record the blind decision with `python3 forge.py arena reveal ../demo alternatives --choice tie --reason "Both accounts predict the observations available so far"`. Choices are `A`, `B`, `C`, `tie` or `none`. The command saves `verdict.json` containing the choice, rationale and key. Reviewers should remain blind until then. The verdict leaves handoffs untouched.
+One brief starts from first principles, another borrows from another field and a third develops a simple rival. Each proposed mechanism should specify its core operation, assumption, prediction against a matched simple control, expected learning horizon and applicable evidence. Keep missing evidence explicit.
 
-Use a new round name for a new comparison. Source edits invalidate the round and changes to answers or the review packet invalidate reveal. No agents, paid services, transfers or training start from these commands.
+1. Give **one brief** to each fresh, authorized context. Keep the project and other responses private. Save each unsigned reply as `answer.md` beside its brief. Check for identifying clues. Forge cannot enforce isolation or redact prose.
+2. Run `python3 forge.py arena compare ../demo alternatives`. Give **only `review.md`** to a fresh reviewer. The answers appear in randomized order. Ask for a choice, a reason and, where justified, groups of equivalent mechanisms.
+3. Record the judgment before inspecting the key. If the equivalent answers in the example received labels A and B, the reviewer might choose B.
+
+```bash
+python3 forge.py arena reveal ../demo alternatives --choice B --mechanisms 'A+B,C' \
+  --reason "A and B both double the input. B gives a test against squaring."
+```
+
+Choices are `A`, `B`, `C`, `tie` and `none`. The optional `--mechanisms` uses each label once. Use `A+B+C` for one mechanism or `A,B,C` for three. In `verdict.json`, `mechanism_groups` and `distinct_mechanisms` reflect the reviewer's judgment. Both remain `null` when omitted. Forge counts distinct texts in `distinct_answers` after case folding and whitespace normalization. If all three texts match, choose `tie` or `none`.
+
+After reveal, `mapping` identifies origins and `answers` links each label to its file relative to the round. If B maps to `2/answer.md`, pass `--source arena/alternatives/2/answer.md --source arena/alternatives/verdict.json` to [`evidence candidate`](evidence.md) to preserve the link. Track that candidate's derivation, Idea Spark card, experiment and decision with `--candidate NAME`.
+
+Arena leaves handoffs untouched. Use a fresh round for new evidence. Edits to inputs invalidate the round, and edits to answers or the review packet invalidate reveal. Arena runs locally and starts no agents, transfers or training.
+
+## Compare existing outputs
+
+For a workflow comparison, collect three unsigned outputs for the same question, step and evidence cutoff. Match the model, tools and budget. Keep failures, withheld proposals and actual costs in your record. Remove identifying details and later outcomes from the review material. These example paths are relative to the project.
+
+```bash
+python3 forge.py arena prepare ../demo comparison --mode external --stage proposal \
+  --source shared.md --answer forge=outputs/forge.md \
+  --answer original=outputs/original.md --answer baseline=outputs/baseline.md
+python3 forge.py arena compare ../demo comparison
+```
+
+Use any active step. Share only `review.md` and follow the same blind `reveal` procedure with `comparison` as the round name. Forge copies each output and records hashes of the files and shared inputs. The reviewer sees the question, step, supplied evidence and answers. Generation conditions and scientific claims need independent verification.
+
+To revisit earlier candidates, use their saved paths such as `--answer earlier=arena/alternatives/2/answer.md` and supply the new observation with `--source`. Distinguish what each candidate predicted in advance from what the reviewer learned later.
 
 ## Prompt audit and ablation
 
@@ -69,7 +97,7 @@ python3 forge.py arena prepare ../demo wording --mode ablation
 
 The read-only audit measures the guide, Forge prompts and recipe goals by default. Explicit Markdown files or directories replace that inventory. The report identifies repeated paragraphs of at least 60 normalized characters outside fenced code by location. Review those locations before deleting text. Reuse between separate tasks can be intentional. Source bytes differ from model tokens and runtime cost.
 
-The default guide fell from 5,816 to 2,838 UTF-8 bytes. To include the guidance that moved into individual steps, sum the guide once and every active step's `goal` and `prompts` values once. These measurements use full default plans with no overrides, comparing [v3.1](https://github.com/OceansStill/autoresearch-forge/tree/351932ac3f0b93a2bb0816b37f4db4a0146e8db0) with v3.2. They exclude plugin sources, user questions and any conditional evidence reminders.
+Between v3.1 and v3.2, the default guide fell from 5,816 to 2,838 UTF-8 bytes. To include the guidance that moved into individual steps, sum the guide once and every active step's `goal` and `prompts` values once. These measurements use full default plans with no overrides, comparing [v3.1](https://github.com/OceansStill/autoresearch-forge/tree/351932ac3f0b93a2bb0816b37f4db4a0146e8db0) with v3.2. They exclude plugin sources, user questions and any conditional evidence reminders.
 
 | Workflow | v3.1 bytes | v3.2 bytes |
 | --- | ---: | ---: |
@@ -83,10 +111,10 @@ The default guide fell from 5,816 to 2,838 UTF-8 bytes. To include the guidance 
 
 [Offline results](../evals/offline.json) compare the same [synthetic inputs](../evals/ablate.py) under different rules. Disabling just the goal and reframing patterns gives 8 correct endpoints out of 16. With those patterns enabled, all 16 match. The set includes eight targeted requests and eight controls. One English objective phrase was added to the rules during development. These are regression fixtures, with no estimate of accuracy on unseen requests.
 
-| Premise reminder on 14 fixtures | Matched pairs found out of 2 | False alerts out of 12 |
+| Premise reminder on 18 fixtures | Matched pairs found out of 3 | False alerts out of 15 |
 | --- | ---: | ---: |
 | Off | 0 | 0 |
-| Count two failed predictions | 2 | 10 |
-| Check provenance and scope | 2 | 0 |
+| Count two failed predictions | 3 | 13 |
+| Check provenance and scope | 3 | 0 |
 
 For a **generation** comparison, the last command prepares three briefs. All share the question, step, evidence, privacy and execution limits. The minimal brief stops there. The domain brief adds the step goal. The full brief adds its selected prompts. Use the same model, settings, allowed tools, response budget and seed within each comparison. Repeat on fresh questions and seeds. Follow the blind review procedure above with `wording` as the round. Keep ties, identical answers, no-winner verdicts and failed trials in the record. Compare the results by question before adopting a longer prompt. The offline measurements above contain no generated research proposals or evidence of improved scientific discovery.

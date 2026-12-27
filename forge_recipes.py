@@ -2,6 +2,7 @@
 
 import re
 import unicodedata
+from typing import NamedTuple, Optional
 
 
 def step(goal, *skills):
@@ -283,8 +284,9 @@ _CUES = (
     ),
     (
         "mechanism",
-        "因果分析|因果干预|因果机制|机制分析|机制诊断|现象解释|激活干预|"
-        "causal tracing|causal effect|causal mechanism|mechanistic|activation patching",
+        "因果分析|因果干预|因果机制|因果追踪|机制分析|诊断|现象解释|激活干预|"
+        "diagnose|causal tracing|causal effect|causal mechanism|mechanistic|activation patching|"
+        "causal analysis|causal diagnosis|causal intervention|causal interventions|mechanism analysis",
     ),
     (
         "improvement",
@@ -292,16 +294,38 @@ _CUES = (
     ),
     (
         "optimizer",
-        "新优化器|新的优化器|新优化算法|更新规则|new optimizer|novel optimizer|new optimiser|update rule",
+        "新优化器|新的优化器|新优化算法|new optimizer|novel optimizer|new optimiser",
+    ),
+    # An update can be a forward operation. Treat a bare update rule as an
+    # optimizer cue only after checking what the rule actually updates.
+    (
+        "optimizer",
+        re.compile(
+            r"(?:优化器|adamw|sgd|muon)\s*的?\s*状态|(?:参数|权重|梯度)的?更新|更新(?:模型的?)?(?:参数|权重)|"
+            r"\b(?:(?:optimi[sz]er|adamw|sgd|muon)(?:['’]s)? state|(?:parameter|weight|gradient) updates?|"
+            r"updat(?:e|es|ing) (?:the |its )?(?:model )?(?:parameters|weights))\b"
+        ),
     ),
     (
         "architecture",
+        re.compile(
+            r"状态的?更新|更新(?:隐|隐藏|前向|内部)?状态|状态转移规则|"
+            r"(?:隐|隐藏|前向|内部)状态(?:转移|(?=[^.;!?。]*更新规则))|"
+            r"\b(?:state updates?|hidden state transitions?|"
+            r"(?:hidden|latent|recurrent) states?(?=[^.;!?]*\bupdate rules?\b)|"
+            r"updat(?:e|es|ing) (?:rules? for )?(?:the |its )?(?:hidden|latent|recurrent) states?)\b"
+        ),
+    ),
+    ("optimizer", "更新规则|update rule|update rules"),
+    (
+        "architecture",
         "新架构|新的架构|架构创新|新模型|新模块|新学习机制|新的学习机制|"
-        "可训练机制|可训练的机制|新训练机制|新的训练机制|new architecture|novel architecture|"
+        "可训练机制|可训练的机制|新训练机制|新的训练机制|循环单元|循环计算单元|"
+        "new architecture|novel architecture|recurrent cell|recurrent unit|recurrent computation unit|"
         "new block|trainable mechanism|new learning mechanism|new training mechanism",
     ),
     ("theory", "反例|counterexample"),
-    ("optimizer", "优化器|优化算法|梯度更新|optimizer|optimizers|optimiser|optimisers"),
+    ("optimizer", "优化器|优化算法|optimizer|optimizers|optimiser|optimisers"),
     ("architecture", "架构|模型结构|网络结构|architecture|architectures|model design"),
     ("optimizer", "学习率|learning rate|adamw|muon|sgd"),
     ("theory", "理论|数学推导|theory|theoretical"),
@@ -315,29 +339,40 @@ _CUES = (
 
 # Mask excluded work within a clause. Keep the positive request after a pivot.
 _NEGATION = re.compile(
-    r"(?:不是|而非|不要|无需|不必|不用|避免|不想|别做|不(?:做|进行|需要|运行|启动|改变|调整|训练)|"
-    r"(?<![a-z0-9])(?:not(?! only)|no|without|avoid|skip|don't|don’t|instead of)(?![a-z0-9]))"
+    r"(?:不是|而非|不要|无需|不必|不用|避免|不想|别做|禁止|跳过|省略|不(?:做|进行|需要|运行|启动|改变|调整|训练)|"
+    r"(?<![a-z0-9])(?:not(?! only)|no|without|avoid|skip|omit|don't|don’t|instead of)(?![a-z0-9]))"
     r".*?(?=[,.;:!?、。；]|而是|但|只|仅|的情况下|\b(?:but|instead|just|only)\b|$)"
 )
-# A complement can mention a new optimizer *as a tool* for designing an
-# architecture and vice versa. Resolve the two objects in context, even when
-# both match high-priority phrases. Keep the runner-up visible in the plan.
+# Remove only the background phrase when deciding between competing targets.
+# A separate request for an intervention should still count as a diagnosis.
 _BACKGROUND = {
     "optimizer": re.compile(
         r"(?:采用|使用|沿用|固定|基于|用)(?:现有的?|已有的?|新的?|固定的?)?"
         r"\s*(?:adamw|sgd|muon|优化器|学习率)|"
-        r"\b(?:with|using|under|given) (?:(?:a|the|new|fixed|existing) )*"
+        r"\b(?:with|using|under|given) (?:(?:a|an|the|new|fixed|existing) )*"
         r"(?:adamw|sgd|muon|optimi[sz]ers?|learning rate)\b"
     ),
     "architecture": re.compile(
         r"(?:保持|沿用|基于|针对|为|在)(?:已有的?|现有的?|新的?|固定的?)?(?:架构|模型结构)|"
         r"\b(?:for|on|given) (?:(?:a|an|the|new|fixed|existing) )*architecture\b"
     ),
+    "mechanism": re.compile(
+        r"(?:基于|根据|依据|结合|借鉴|从|利用)(?:已有的?|现有的?|上述|先前的?)?"
+        r"(?:模型的?)?(?:机制分析|机制诊断|因果分析|因果机制|因果干预(?:结果|证据))|"
+        r"(?:机制分析|因果分析)(?:作为|为)(?:背景|依据|基础|起点)|"
+        r"\b(?:based on|drawing on|informed by|using|from) "
+        r"(?:(?:a|an|the|prior|previous|existing|our) )*"
+        r"(?:(?:mechanistic|mechanism|causal) (?:analysis|insights?|evidence|study|findings)|causal tracing)\b"
+    ),
 }
 _DIRECTIONS_ONLY = re.compile(
-    r"(?:只|仅)(?:要|需|做|给我|给出|给|找|提出|探索)?(?:几个|一些|新的?)?"
-    r"(?:灵感|选题|找问题|探索方向|提出问题|研究方向|研究问题|构思方向|科学问题)|"
-    r"\b(?:(?:just|only) brainstorm|(?:brainstorming|ideas|ideation|discovery|research questions) only)\b"
+    r"(?:只|仅)(?:要|需|做|给我|给出|给|找|提出|探索)?"
+    r"\s*(?:几个|一些|若干|[一二两三四五六七八九十\d]+\s*[个条项种])?\s*(?:全?新的?)?"
+    r"(?:灵感|选题|开放探索|方向|找问题|探索方向|提出问题|研究方向|研究问题|构思方向|科学问题)|"
+    r"\b(?:(?:just|only) (?:(?:give|suggest|propose|provide)(?: me)? )?"
+    r"(?:(?:a few|one|two|three|four|five|some|\d+) )?(?:(?:new|fresh|novel) )?"
+    r"(?:brainstorm|ideas|(?:research )?directions|research questions|open exploration)|"
+    r"(?:brainstorming|ideas|ideation|discovery|research questions|directions) only)\b"
 )
 _FRAMING = (
     (
@@ -367,11 +402,34 @@ _DERIVE_ONLY = re.compile(
     r"(?:只|仅)(?:要|需|做)?(?:数学|公式)?推导|"
     r"\b(?:(?:just|only) derive|(?:formula|derivation) only)\b"
 )
+_PROPOSAL_ONLY = re.compile(
+    r"(?:只|仅)(?:提出|(?:写|要|需|做|给出|起草)?(?:一份)?(?:研究)?提案)|"
+    r"(?:写|给出|起草)(?:一份)?(?:研究)?提案(?:即可|就好|就行)|提案为止|"
+    r"\b(?:(?:just|only) (?:propose|(?:write |draft )?(?:a |the )?(?:research )?proposal)|"
+    r"proposal only|stop at (?:the )?proposal)\b"
+)
+_EXCLUDE_ZH = (
+    r"(?:不(?:要|用|必|需要)?|别|无需|避免|禁止|跳过|省略)(?:做|进行|执行|安排)?"
+)
+_EXCLUDE_EN = (
+    r"\b(?:no|not|without|don't|don’t|skip|avoid|omit) "
+    r"(?:(?:do|doing|run|running|use|using) )?(?:any |a )?"
+)
 _DESIGN_ONLY = re.compile(
-    r"(?:只|仅)(?:要|需|做)?(?:实验|训练|架构|方案)?设计|(?:设计|方案)为止|"
-    r"(?:不|别|无需)(?:要|用|做|启动|执行|进行|实际)?(?:运行|训练|实验|开跑)|"
-    r"\b(?:(?:just|only) (?:design|plan)|(?:design|plan|planning) only|"
-    r"(?:no|without|not|don't|don’t|skip) (?:run|running|train|training|execution|experiments))\b"
+    r"(?:只|仅)(?:要|需|做|写|给出)?(?:实验|训练|架构)?(?:设计|方案)|(?:设计|方案)为止|"
+    rf"{_EXCLUDE_ZH}(?:实际|启动|运行|跑)?(?:运行|训练|实验|开跑)|"
+    r"\b(?:(?:just|only) (?:write |draft )?(?:a |the )?(?:experiment )?(?:design|plan)|"
+    r"(?:design|plan|planning) only)\b|"
+    rf"{_EXCLUDE_EN}(?:run|running|train|training|execution|experiments?)\b"
+)
+_NO_NOVELTY = re.compile(
+    rf"{_EXCLUDE_ZH}(?:论文|文献)?查新|"
+    rf"{_EXCLUDE_EN}(?:check(?:ing)? (?:for )?novelty|novelty(?: checks?)?)\b"
+)
+_NO_RETRIEVAL = re.compile(
+    rf"{_EXCLUDE_ZH}(?:任何)?(?:外部|在线|文献|论文)?(?:检索|搜索|联网|查论文|查文献)|"
+    rf"{_EXCLUDE_EN}(?:(?:external|online|literature|web|paper) )?"
+    r"(?:retrieval|search(?:es|ing)?|brows(?:e|ing)|internet access)\b"
 )
 
 
@@ -383,10 +441,7 @@ def _active_text(question):
     return text, _NEGATION.sub(" ", text)
 
 
-def infer_intent(question: str):
-    """Return a workflow hint, matched terms, alternatives and a requested limit."""
-    text, active = _active_text(question)
-
+def _candidates(active):
     def matches(term):
         if term.isascii():
             # ASCII word edges also recognize mixed text such as 设计AdamW替代方案.
@@ -397,22 +452,52 @@ def infer_intent(question: str):
 
     candidates = {}
     for name, terms in _CUES:
-        hits = [term for term in terms.split("|") if matches(term)]
+        if isinstance(terms, re.Pattern):
+            hits = terms.findall(active)
+        else:
+            hits = [term for term in terms.split("|") if matches(term)]
         if hits:
             candidates.setdefault(name, []).extend(hits)
 
-    workflow = next(iter(candidates), "general")
-    if workflow in _BACKGROUND and _BACKGROUND.keys() <= candidates.keys():
-        focus = [
-            name for name, pattern in _BACKGROUND.items() if not pattern.search(active)
-        ]
-        if len(focus) == 1:
-            workflow = focus[0]
+    return candidates
 
+
+class Request(NamedTuple):
+    workflow: str
+    matched: list[str]
+    alternatives: list[str]
+    limit: Optional[str]
+    background: list[str]
+    derive_only: bool
+    no_novelty: bool
+    no_retrieval: bool
+
+
+def plan_request(question: str) -> Request:
+    """Infer a target and independent scope constraints for a new preset."""
+    text, active = _active_text(question)
+    candidates = _candidates(active)
+    workflow = next(iter(candidates), "general")
+    background = []
+    if workflow in _BACKGROUND and len(_BACKGROUND.keys() & candidates.keys()) > 1:
+        focus = active
+        for pattern in _BACKGROUND.values():
+            focus = pattern.sub(" ", focus)
+        if focus != active:
+            targets = [name for name in _candidates(focus) if name in _BACKGROUND]
+            if targets:
+                workflow = targets[0]
+                background = [
+                    k for k in candidates if k in _BACKGROUND and k not in targets
+                ]
+
+    # Share one negation across a list such as "no novelty check or training".
+    text = _NEGATION.sub(lambda m: m.group().replace(" or ", " no "), text)
     limit = None
+    derive_only = bool(_DERIVE_ONLY.search(active))
     if _DIRECTIONS_ONLY.search(active) or framing_request(question):
         limit = "directions"
-    elif _DERIVE_ONLY.search(active):
+    elif derive_only or _PROPOSAL_ONLY.search(active):
         limit = "proposal"
     elif _DESIGN_ONLY.search(text):
         limit = "design"
@@ -421,7 +506,22 @@ def infer_intent(question: str):
         # campaign template starts at design and would drop the requested scope.
         workflow = "general"
     matched = candidates.pop(workflow, [])
-    return workflow, matched, list(candidates), limit
+    return Request(
+        workflow,
+        matched,
+        list(candidates),
+        limit,
+        background,
+        derive_only,
+        bool(_NO_NOVELTY.search(text)),
+        bool(_NO_RETRIEVAL.search(text)),
+    )
+
+
+def infer_intent(question: str):
+    """Keep the public workflow hint, matched terms, alternatives and limit."""
+    request = plan_request(question)
+    return request.workflow, request.matched, request.alternatives, request.limit
 
 
 def select_recipe(question: str) -> tuple[str, list[str]]:

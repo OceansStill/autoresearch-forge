@@ -95,3 +95,37 @@ class RecipeTests(unittest.TestCase):
         )
         for query in ("Which prediction changes?", "新方向", "waterproof prefix", ""):
             self.assertEqual(select_recipe(query), ("general", []))
+
+    def test_update_target_and_causal_question(self):
+        cases = {
+            "architecture": (
+                "构造一种可学习的状态更新规则，使循环模型保留已有正确解。",
+                "为循环模型的隐状态提出一种新的更新规则。",
+                "用隐状态更新模块替代原来的循环单元。",
+                "基于机制分析，设计一个新架构。",
+                "以机制分析为背景，提出新的循环单元。",
+                "Propose a learnable hidden-state update rule for a recurrent model.",
+                "Learn an update rule for the hidden state.",
+                "For its hidden state, invent a trainable update rule.",
+                "Design a recurrent cell based on a mechanistic analysis.",
+                "From causal tracing, derive a rule for updating the hidden state.",
+            ),
+            "optimizer": (
+                "为循环架构设计权重更新规则。",
+                "基于机制分析，改变训练中的参数更新。",
+                "设计优化器的状态更新规则。",
+                "Design a parameter update for a recurrent cell.",
+                "Study the optimizer's state update rule.",
+            ),
+            "mechanism": (
+                "基于机制分析，设计因果干预检验新架构的隐状态更新。",
+                "解释循环神经网络为何退化，做因果干预。",
+                "利用因果干预解释新架构的退化。",
+                "Use a causal intervention to test a new architecture.",
+                "Diagnose why the hidden-state update fails.",
+            ),
+        }
+        for expected, questions in cases.items():
+            for question in questions:
+                with self.subTest(question=question):
+                    self.assertEqual(select_recipe(question)[0], expected)

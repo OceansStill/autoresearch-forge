@@ -271,13 +271,18 @@ def check_context(project, plan, selected, report, args):
                     or (folder / "trainer.py").is_symlink()
                 ):
                     issue("needs-input", "Supply a trusted training/trainer.py")
-            elif not has(project, "handoffs/design.md"):
+            elif not has(
+                project,
+                f"handoffs/candidates/{args.candidate}/design.md"
+                if getattr(args, "candidate", None)
+                else "handoffs/design.md",
+            ):
                 issue(
                     "needs-input",
                     "Supply a training study or an existing experiment design",
                 )
         if key == "aris:result-to-claim":
-            review = review_context(project)
+            review = review_context(project, getattr(args, "candidate", None))
             if not review:
                 issue(
                     "needs-input",

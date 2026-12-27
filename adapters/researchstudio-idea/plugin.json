@@ -1,7 +1,7 @@
 {
   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
   "name": "researchstudio-idea",
-  "version": "3.3.0",
+  "version": "3.4.0",
   "description": "Develop a research proposal, search papers, compare it with prior work or request a separate assessment of the idea. Adapted from Microsoft ResearchStudio.",
   "author": {
     "name": "OceansStill"

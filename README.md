@@ -1,6 +1,6 @@
 # AutoResearch Forge
 
-**v3.3.0 · Choose skills for a research question and combine them across plugins in the same step.**
+**v3.4.0 · Choose skills for a research question and combine them across plugins in the same step.**
 
 [中文说明](README.zh-CN.md) · [Forge Atlas](#forge-atlas) · [Workflow design sources](#workflow-design-sources) · [Research workflow](#research-workflow) · [Install](#build-and-install) · [Try a project](#try-a-project) · [Changes](CHANGELOG.md) · [Cite Forge](CITATION.cff) · [BibTeX](references.bib) · [Credits](NOTICE.md) · [Licensing](LICENSE.md)
 
@@ -45,8 +45,9 @@ flowchart TD
     X --> I
     G --> I["Orchestra + EvoSkills<br/>Explore competing explanations"]
     G -.-> J["Optional Arena<br/>Independent drafts and blind review"]
-    J -.-> I
-    I --> M["Idea Spark + ARIS<br/>Version and derive the mechanism"]
+    I --> V["Compare candidates<br/>Operation, assumption, prediction and window"]
+    J -.-> V
+    V --> M["Idea Spark + ARIS<br/>Version and derive the mechanism"]
     M --> A["Model or optimizer<br/>Derive and design<br/>matched runs"]
     F --> B["Theory<br/>Prove and check"]
     F --> C["Campaign<br/>Task and budget"]
@@ -57,6 +58,7 @@ flowchart TD
     R --> W["Research Wiki<br/>Update predictions"]
     B --> W
     W -.-> G
+    W -.-> V
     W -.-> H["Repeated misses<br/>Check the shared premise"]
     H -.-> G
     classDef default fill:#E5F2FF,stroke:#339CFF,color:#155892,stroke-width:1px,rx:14px,ry:14px,font-size:13px
@@ -153,6 +155,27 @@ python3 forge.py audit-prompts
 
 Use `--prompt directions=none` to clear that step's prompt list. For separate drafts, use the optional [Arena and blind prompt comparison](docs/discovery.md#independent-drafts). The [offline checks](evals/offline.json) measure scope selection and failure alerts. Scientific originality still requires assessment of actual proposals.
 
+### Compare competing mechanisms
+
+A recurrent model may learn to preserve useful state selectively. A simpler explanation is that it takes smaller steps on every example. Keep both explanations and ask where their predictions differ after matching the update size. A [candidate record](docs/evidence.md#keep-competing-mechanisms-in-view) can link each draft to its own Idea Spark card, measurements and audit.
+
+```bash
+python3 forge.py init ../state-study --question "Design a recurrent cell with a learned state update" --through design
+python3 forge.py evidence candidate ../state-study retain \
+  --operation "Gate the write using the prior state" --assumption "Useful prior evidence is identifiable" \
+  --prediction "Selective gains survive matching update size" --horizon "Compare steps 500 and 1000"
+python3 forge.py evidence candidate ../state-study scale \
+  --operation "Use a fixed residual multiplier" --assumption "A smaller step explains the benefit" \
+  --prediction "Gains vanish after matching update size" --horizon "Compare the same two checkpoints"
+python3 forge.py step ../state-study proposal
+python3 forge.py step ../state-study design --candidate retain
+```
+
+- A shared question can have several candidates. Select one with `--candidate` for separate handoffs from proposal to decision. Return to the overview when new evidence distinguishes the alternatives.
+- [Arena](docs/discovery.md#compare-existing-outputs) can compare existing outputs from three workflows anonymously. Reviewers can group equivalent mechanisms. The mechanism count remains unknown until a reviewer supplies a grouping.
+- Set `"learning_window": [500, 1000]` in the [training study](docs/training.md) and include both endpoints in `horizons`. Reports separate completion, window coverage and paired differences by seed. Coverage alone cannot establish a benefit.
+- “Skip novelty checks” drops the separate novelty step. Idea Spark can still run its internal retrieval. Say “no external retrieval” for a plan using only supplied material. Check any manual skill overrides.
+
 ### Following one question across sessions
 
 For the optimizer example, the key question is whether the early advantage survives once the baseline takes updates of comparable size. Codex writes only the notes relevant to the requested work. Each note gives the next step something concrete to check.
@@ -242,7 +265,7 @@ python3 forge.py doctor ../architecture-study --stage design
 - Native skills belong to an authorized application session or campaign phase. The entrypoint identifies the host. Forge never launches a campaign to access an internal skill or synchronizes private histories. If the optional runtime is missing, follow the setup below or use `--use evidence=aris:research-lit` in this example.
 - Start `codex` in `../architecture-study` and try “Follow forge-plan.json for design only. Match training budgets and propose an ablation that distinguishes mechanisms. Stop before training.” The project ignores all files in Git by default. Review the actual contents before sharing.
 
-**Migrating an existing project.** `status` reads v2, v3.0, v3.1 and v3.2 projects. `replan PROJECT --workflow auto` adopts current defaults and backs up the original stock guide. Review local skill selections first. Custom v3 guides remain in place. Projects with a custom guide and no plan require a manual merge. New projects include the read-only ARIS fanout role.
+**Migrating an existing project.** `status` reads v2, v3.0, v3.1, v3.2 and v3.3 projects. `replan PROJECT --workflow auto` adopts current defaults and backs up the original stock guide. Review local skill selections first. Custom v3 guides remain in place. Projects with a custom guide and no plan require a manual merge. New projects include the read-only ARIS fanout role.
 
 ## Runtime setup
 

@@ -4,6 +4,34 @@ An architecture can lose early in training and win later. In the next study, the
 
 Use the commands below from the Forge checkout. Set `project` to a project created with `forge.py init`. All *input* paths are relative to the project or absolute paths inside it. Keep each native run in its own directory. These commands read existing results. They start no model, training run or search.
 
+## Keep competing mechanisms in view
+
+Imagine two explanations for a gain from additional recurrent steps. A model could preserve prior state selectively or simply take a smaller step. Keep both as hypotheses until a matched comparison distinguishes them. This example needs only a new local project and the built marketplace.
+
+```bash
+project=../state-study
+python3 forge.py init "$project" --question "Design a recurrent cell with a learned state update" --through design
+python3 forge.py evidence candidate "$project" retain \
+  --operation "Gate the new state using the previous state" \
+  --assumption "The model learns when prior evidence is useful" \
+  --prediction "Selective gains survive matching mean update size" \
+  --horizon "Compare steps 500 and 1000 after warmup"
+python3 forge.py evidence candidate "$project" scale \
+  --operation "Use a constant residual multiplier" \
+  --assumption "Update size explains the full effect" \
+  --prediction "Matching update size removes the gap" \
+  --horizon "Use the same two checkpoints"
+python3 forge.py step "$project" proposal
+python3 forge.py step "$project" design --candidate retain --json
+python3 forge.py evidence list "$project" --candidate scale
+```
+
+The overview keeps both operations, assumptions and predictions visible. Use distinct names for revisions. A card can cite project files with repeated `--source` options, including a revealed [Arena answer](discovery.md#independent-drafts) and verdict. Changing that source, the question or the workflow invalidates the link and its downstream lessons. Old records remain available in the ledger.
+
+Use the same `--candidate retain` on `evidence spark`, `evidence review` or `evidence learn` to link the native record or measured comparison. The name is the researcher's attribution. Verify that each linked artifact tests the intended mechanism. With `step --candidate`, follow the printed paths in `handoffs/candidates/retain/` from proposal through decision. The question, early discovery notes, Atlas readings and Wiki remain shared. Include the name on `doctor` for the corresponding audit. A focused view filters evidence references. It does not isolate filesystem access or create a separate training study.
+
+With no name, steps show the latest Spark and review for each candidate and the last three lessons per candidate. Earlier unlabelled Spark runs remain visible by run directory. Use `evidence list` to inspect every version. At a decision, compare what each alternative predicted and specify the next observation that could change their ranking. An older mechanism may explain new evidence better.
+
 ## Carry a mechanism into a derivation and novelty check
 
 After using the native [Idea Spark](../adapters/researchstudio-idea/INSTALL.md) workflow in `$project/spark/run-01`, link the run once.
@@ -57,11 +85,27 @@ An imported v3 index retains its native evaluation status, including `unverified
 
 Use `--reason undertrained`, `implementation` or `inconclusive` to retain uncertainty. Use `strategy` for a reusable procedure. The recorded scope limits every update. A short trial cannot settle long-term performance.
 
+## When two changes miss a prediction
+
+The [premise reminder](discovery.md#repeated-failures) tolerates whitespace and a terminal period in English or Chinese. Keep units and mathematical symbols consistent. When two descriptions refer to exactly the same assumption **and** prediction, pass the same `--claim-id` to both `evidence learn` commands. This explicit link replaces text matching for that pair. Evidence must still agree on question, workflow, candidate and scope. For studies, metric, direction and expected window must also match. Fix names, sources and study IDs must be distinct. New study reports with undeclared, limited or uncovered windows cannot trigger the reminder. Older reports without these fields retain their recorded scope.
+
+A qualified native result means the task's checks passed. It can still contradict a scientific prediction. A stored index alone never activates the reminder. To associate a missed prediction with an existing qualified final, give the original run explicitly and explain the comparison. For example, with a verified project-relative index in `$index` and its original directory in `$run`, use the command below.
+
+```bash
+python3 forge.py evidence learn "$project" --source "$index" \
+  --reason failed-prediction --fix gate --scope "Same task and frozen evaluation" \
+  --premise "Selectivity matters" --before "Gain over the matched control" \
+  --claim-id matched-gain --after "Check state reuse on the hard subset" \
+  --verify-run "$run" --test-rationale "The score matched the control at equal exposure"
+```
+
+Use a rationale supported by the actual comparison. This opt-in path calls the pinned v3 verifier on the existing result and compares the entire refreshed index with the supplied one. It does not launch the evaluator. Two rechecked results can raise the same advisory only for the same native task and different programs and runs. Local and native outcomes stay separate. The interpretation remains an investigator's judgment. The ledger retains the import as a snapshot, so recheck the originals before later scientific use.
+
 ## Keep local provenance and explicitly share selected lessons
 
 Each registration adds a content-addressed JSON record to `research-wiki/forge/` and links it from `research-wiki/log.md`. Existing ARIS cards and graphs remain intact. Replanning preserves this history. `evidence list` checks the question and source hashes and flags changed records. Switching workflows also marks earlier Spark and ARIS receipts as stale.
 
-For relevant stages, `step` points to recent evidence so a scientist can check applicability before using it. The same references appear in `evidence_context` when using `step --json`. The evidence files may contain unpublished results. Keep the Wiki private.
+For relevant stages, `step` shows the recorded scope and the prediction or control before and after the revision. Check original sources before using them. With `step --json`, these summaries appear in `evidence_context`. Keep step output and the Wiki private. They may contain unpublished results.
 
 When two distinct fixes fail the same prediction, record each with `--reason failed-prediction --premise "…" --fix "…"`. Use the same scope and prediction to compare the attempts. [Recheck the shared assumption](discovery.md#repeated-failures) before another local change. Short, incomplete or inconclusive trials retain their own labels.
 

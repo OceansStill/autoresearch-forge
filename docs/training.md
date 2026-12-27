@@ -53,10 +53,15 @@ Run `python3 forge.py train init PROJECT --kind architecture` or use `--kind opt
 | `metric`, `direction` | Select the validation metric and `min` or `max` before measuring. |
 | `seeds`, `tuning` | Pair seeds and apply the same grid of tuning slots to each variant. A slot can hold method-specific values keyed by variant. Use matching data order and initial conditions where applicable. |
 | `horizons` | Increasing update counts for intermediate and final validation. Include the interval when the proposed mechanism should begin to matter. |
+| `learning_window` | Optional pair of increasing positive update steps. Choose when you expect the candidate to start separating from the control and when you expect a visible difference. |
 | `exposure_unit`, `compute_unit` | Use measured examples or tokens and a declared work measure such as FLOPs. Record how the trainer estimates work. |
 | `compute_tolerance` | Largest permitted relative difference from minimum work for each seed and horizon, including across tuning slots. Zero enforces equality. |
 
 Use `train plan PROJECT --json` to inspect the matrix. Each study ID binds the contract to the trainer source. Changes produce a different run directory. External datasets, models and code are referenced by the trainer and revision. Forge does not copy them.
+
+Suppose earlier curves suggest a difference should emerge between updates 500 and 1000. Before running, set `"learning_window": [500, 1000]` in `training/study.json` and include both steps in `horizons`. A pilot ending at step 500 can finish with `status` set to `complete` and `window_coverage.status` set to `uncovered`. You can stop that pilot while leaving the later prediction open.
+
+`train plan` previews `planned_window_coverage` without changing the budget or blocking a shorter run. Omit the window or use `null` when the timing is unknown. Existing contracts keep their original study IDs. Adding a window creates a new study.
 
 After a question or workflow change, `train report PROJECT --json` still displays the old results without overwriting them. The same applies to studies created before question tracking. Planning, local execution and Slurm generation require a study bound to the current question and workflow. Keep the original project for comparison and initialize a new study in a new project for the changed question.
 
@@ -78,7 +83,9 @@ Use the exact validation split ID. If a row specifies `metric`, `compute_unit` o
 
 Each trial directory stores the request, combined output log, curve and receipt with elapsed time. A subsequent run checks finished trials and skips them. A changed curve or unfinished directory is preserved. For a retry, inspect and archive the affected trial after confirming no job is active. A failed trainer exits with a failure and leaves its log.
 
-Use `python3 forge.py train report PROJECT --json` to summarize observed trials. `training/runs/STUDY_ID/report.json` contains the latest report. Content-addressed report copies preserve earlier snapshots. Each comparison includes same-slot seed means and the signed differences from baseline and control. For error metrics, a negative difference favors the candidate. Full studies also show the best slot per variant on the last validation horizon. These choices still need independent evaluation.
+Use `python3 forge.py train report PROJECT --json` to summarize observed trials. `training/runs/STUDY_ID/report.json` contains the latest report. Content-addressed report copies preserve earlier snapshots.
+
+At each step and tuning slot, inspect `paired_deltas` alongside the means. Each seed gets a candidate-minus-baseline and candidate-minus-control difference. Negative values favor the candidate for error metrics. Differences of +1 and −1 average to zero even though both runs changed. `paired_sd` gives the sample standard deviation of each set of differences across seeds, or `null` with one seed. Complete studies also show the best slot per variant on the last validation horizon. These choices still need independent evaluation.
 
 | Report status | What it supports |
 | --- | --- |
@@ -87,6 +94,15 @@ Use `python3 forge.py train report PROJECT --json` to summarize observed trials.
 | `undertrained` | At least one otherwise valid curve ended before a required horizon. |
 | `unmatched` | Data order, exposure or work diverged beyond the contract. |
 | `historical` | The question or workflow changed or the study lacks a recorded context. Check `historical_status` for the original comparison status. |
+
+`window_coverage` reports the declared seed count, matched steps and limits separately. Only planned checkpoints matched across the full grid count. Forge never interpolates a missing endpoint.
+
+| `window_coverage.status` | Meaning |
+| --- | --- |
+| `undeclared` | The study gives no predicted interval. |
+| `uncovered` | One or both predicted steps lack matched observations. |
+| `limited` | Both steps were matched for a single seed. |
+| `covered` | Both steps were matched for at least two seeds. Check seed variation, validation precision and the overall comparison status before interpreting the effect. |
 
 Within-slot comparisons stop at the first unsupported horizon. If each slot is internally matched but different slots use different data orders or budgets, Forge preserves those comparisons, flags `across_tuning` and withholds the best-slot choices. No status settles longer training. The local trainer reserves the holdout by convention, with no container isolation. For the next decision use the report as a `--source` for `forge.py evidence learn` and record which prediction or control changed.
 

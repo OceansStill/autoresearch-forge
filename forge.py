@@ -27,6 +27,7 @@ GUIDE = ROOT / "WORKFLOW.md"
 V2_GUIDE = "eee49d10f4a71bdd5e2c4a672f5b8eef5d44dc0d337095c84e7be430fcec2cec"
 V30_GUIDE = "999227391177a52d4a8cf7abd055d3e7d7ed3ed6f11f6308cdbb8fa9c824b2bc"
 V31_GUIDE = "3dde4bc6cfa864282f128b8b3a33b62743d6c01a5ff2026da8cdd189e25e737b"
+V33_GUIDE = "f6ae592710a478bd22b5fd0702f36175b1020bd83c9434c07312606919c6b56b"
 
 
 def dump(data):
@@ -87,11 +88,13 @@ def show_plan(plan):
             print("  • " + skill_label(skill))
 
 
-def show_step(project, plan, name, as_json):
+def show_step(project, plan, name, as_json, candidate=None):
     step = next((s for s in plan["steps"] if s["stage"] == name), None)
     if not step:
         raise ValueError(f"No {name} step in this project plan")
-    context = forge_evidence.step_context(project, name)
+    context = forge_evidence.step_context(project, name, candidate)
+    if candidate is not None:
+        step = forge_evidence.candidate_step(project, step, candidate)
     atlas = None
     if any(s["id"] == "forge-atlas:phenomena-search" for s in step["skills"]):
         try:
@@ -228,6 +231,7 @@ def replan(project, plan, previous, marketplace):
             V2_GUIDE: "AGENTS.v2.md",
             V30_GUIDE: "AGENTS.v3.0.md",
             V31_GUIDE: "AGENTS.v3.1.md",
+            V33_GUIDE: "AGENTS.v3.2-3.3.md",
         }
         if stock in backups:
             add_role(project, marketplace)
@@ -271,6 +275,8 @@ def status(project, plan):
 
 
 def doctor(project, plan, marketplace, registry, args):
+    if args.candidate is not None:
+        forge_evidence.step_context(project, "design", args.candidate)
     selected = {}
     for step in plan["steps"]:
         if args.stage and step["stage"] != args.stage:
@@ -338,6 +344,8 @@ def arguments():
         "--evo-workspace", type=Path, help="Existing local EvoScientist workspace"
     )
     check.add_argument("--image", default="agentic-scientist/agent-cli:latest")
+    for cmd in (step, check):
+        cmd.add_argument("--candidate", help="Focus on one registered candidate")
     for cmd in (create, revise, inspect, step, check):
         cmd.add_argument("project", type=Path)
     step.add_argument("stage", choices=STAGES)
@@ -408,7 +416,7 @@ def main():
         if cmd in ("step", "doctor") and previous is None:
             raise ValueError("No project plan. Run replan to adopt a skill plan.")
         if cmd == "step":
-            return show_step(project, previous, args.stage, args.json)
+            return show_step(project, previous, args.stage, args.json, args.candidate)
     marketplace = args.marketplace.expanduser()
     registry = registry_at(marketplace)
     if cmd == "skills":

@@ -101,6 +101,224 @@ class EvidenceTests(unittest.TestCase):
         self.receipt("publication", [expansion], [card, render])
         return version
 
+    def candidate(self, track, *args):
+        return self.cli(
+            "candidate",
+            track,
+            "--operation",
+            f"State change {track}",
+            "--assumption",
+            "A useful signal survives",
+            "--prediction",
+            f"Detect {track} at equal cost",
+            "--horizon",
+            "After warmup",
+            *args,
+        )
+
+    def test_named_mechanisms_bind_separate_spark_runs_lessons_and_reviews(self):
+        for name in ("early", "late"):
+            self.candidate(name)
+            self.run = self.root / name
+            self.spark_fixture()
+            self.cli("spark", name, "--candidate", name)
+            self.write(f"{name}.md", name)
+            self.cli("review", "--contract", f"{name}.md", "--candidate", name)
+            self.cli(
+                "learn",
+                "--source",
+                f"{name}.md",
+                "--candidate",
+                name,
+                "--scope",
+                "one task",
+                "--before",
+                "old",
+                "--after",
+                "new",
+            )
+        overview = bridge.step_context(self.root, "decision")
+        self.assertEqual(overview.count("proposal_only"), 2)
+        self.assertIn("Detect early", overview)
+        self.assertIn("Detect late", overview)
+        self.assertIsNone(bridge.review_context(self.root))
+        self.assertEqual(
+            bridge.review_context(self.root, "early")["contract"], "early.md"
+        )
+        early = bridge.step_context(self.root, "decision", "early")
+        self.assertNotIn("late ·", early)
+        self.assertIn("Detect early", early)
+        self.assertEqual(early.count("proposal_only"), 1)
+        self.assertEqual(len(self.cli("list", "--candidate", "early").splitlines()), 4)
+        with self.assertRaisesRegex(ValueError, "Preserving"):
+            self.candidate("early")
+        with self.assertRaises(ValueError):
+            self.candidate("../outside")
+
+    def test_prior_unlabelled_spark_run_is_still_visible(self):
+        for name in ("v1", "v2"):
+            self.run = self.root / name
+            self.spark_fixture()
+            self.cli("spark", name)
+        self.assertEqual(
+            bridge.step_context(self.root, "proposal").count("proposal_only"), 2
+        )
+
+    def test_changed_candidate_invalidates_dependent_lessons(self):
+        source = self.write("answer.md", "First draft")
+        self.candidate("gate", "--source", "answer.md")
+        self.write("result.md", "Observed")
+        self.cli(
+            "learn",
+            "--candidate",
+            "gate",
+            "--source",
+            "result.md",
+            "--scope",
+            "one",
+            "--before",
+            "gain",
+            "--after",
+            "no evidence",
+        )
+        source.write_text("Draft changed")
+        self.assertEqual(self.cli("list", "--candidate", "gate").count("changed"), 2)
+        with self.assertRaisesRegex(ValueError, "changed candidate"):
+            bridge.step_context(self.root, "proposal", "gate")
+        with self.assertRaisesRegex(ValueError, "changed candidate"):
+            self.cli("review", "--contract", "result.md", "--candidate", "gate")
+
+    def test_claim_aliases_and_punctuation_preserve_scope(self):
+        for i in range(4):
+            self.write(f"{i}.md", str(i))
+        self.miss("0.md", "one", prediction="Lower NLL")
+        self.miss("1.md", "two", prediction="Lower nll.")
+        self.assertNotIn("attack-premise", bridge.step_context(self.root, "proposal"))
+        self.miss("2.md", "three", prediction="Lower NLL。")
+        self.assertIn("attack-premise", bridge.step_context(self.root, "proposal"))
+        self.candidate("B")
+
+        def add(i, scope):
+            self.cli(
+                "learn",
+                "--candidate",
+                "B",
+                "--source",
+                f"{i}.md",
+                "--before",
+                ["fast", "lower latency", "reduced delay"][i],
+                "--after",
+                "change the test",
+                "--premise",
+                str(i),
+                "--scope",
+                scope,
+                "--reason",
+                "failed-prediction",
+                "--fix",
+                str(i),
+                "--claim-id",
+                "latency-at-128",
+            )
+
+        add(0, "128")
+        add(1, "512")
+        self.assertNotIn(
+            "attack-premise", bridge.step_context(self.root, "proposal", "B")
+        )
+        add(2, "128")
+        self.assertIn("attack-premise", bridge.step_context(self.root, "proposal", "B"))
+
+    def test_window_coverage_and_metric_bound_the_premise(self):
+        def record(key, status="covered", window=(12, 24), metric="loss"):
+            self.write(
+                key + ".json",
+                dict(
+                    study_id=key,
+                    synthetic=False,
+                    status="complete",
+                    learning_window=window,
+                    window_coverage={"status": status},
+                    metric=metric,
+                ),
+            )
+            self.miss(key + ".json", key)
+
+        record("base")
+        for other in ("limited", "undeclared", "uncovered"):
+            record(other, other)
+        record("later", window=(24, 36))
+        record("task", metric="accuracy")
+        self.assertNotIn("attack-premise", bridge.step_context(self.root, "proposal"))
+        record("matched")
+        self.assertIn("attack-premise", bridge.step_context(self.root, "proposal"))
+
+    def test_qualified_final_requires_explicit_recheck_and_interpretation(self):
+        from unittest.mock import patch
+        from forge_training import project_context
+
+        def record(name, program, task="task", stale=False, recheck=True):
+            run = self.root / name
+            index = dict(
+                source=str(run),
+                backend="agsci",
+                status="imported",
+                run_id=name,
+                final_evaluation="qualified",
+                sealed_metrics={"score": 1},
+                validator_revision="test",
+                task_tree_sha256=task,
+                program_tree_sha256=program,
+            )
+            self.write(
+                name + ".json", dict(index, project_context=project_context(self.root))
+            )
+            if stale:
+                index["sealed_metrics"] = {"score": 2}
+            with patch("forge_training.import_v3", return_value=index) as validator:
+                opts = (
+                    [
+                        "--verify-run",
+                        str(run),
+                        "--test-rationale",
+                        "Matched score did not rise.",
+                    ]
+                    if recheck
+                    else []
+                )
+                self.cli(
+                    "learn",
+                    "--source",
+                    name + ".json",
+                    "--reason",
+                    "failed-prediction",
+                    "--fix",
+                    name,
+                    "--premise",
+                    "scaling",
+                    "--scope",
+                    "end score",
+                    "--before",
+                    "higher",
+                    "--after",
+                    "test saturation",
+                    *opts,
+                )
+                if recheck:
+                    validator.assert_called_once_with(run, verify=True)
+                else:
+                    validator.assert_not_called()
+
+        record("first", "p1")
+        record("copy", "p1")
+        record("other", "p2", task="different")
+        record("index", "p3", recheck=False)
+        with self.assertRaisesRegex(ValueError, "changed"):
+            record("changed", "p4", stale=True)
+        self.assertNotIn("attack-premise", bridge.step_context(self.root, "decision"))
+        record("second", "p2")
+        self.assertIn("attack-premise", bridge.step_context(self.root, "decision"))
+
     def test_spark_tracks_candidate_and_collision_drift(self):
         version = self.spark_fixture()
         out = self.cli("spark", "spark")
@@ -210,6 +428,7 @@ class EvidenceTests(unittest.TestCase):
         info = bridge.step_context(self.root, "directions")
         self.assertIn("undertrained", info)
         self.assertIn("horizon_sensitive", info)
+        self.assertIn("short training · A → match step norm", info)
         folder = self.root.parent / "memory"
         self.assertFalse(folder.exists())
         folder.mkdir()
@@ -227,6 +446,9 @@ class EvidenceTests(unittest.TestCase):
         self.assertNotIn("Private question", text)
         self.assertNotIn("second.json", text)
         self.write("first.json", {})
+        self.assertNotIn(
+            "match step norm", bridge.step_context(self.root, "directions")
+        )
         with self.assertRaisesRegex(ValueError, "current"):
             self.cli("export", key, "--memory-dir", folder)
 

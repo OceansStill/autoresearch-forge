@@ -37,6 +37,42 @@ class ProjectTests(unittest.TestCase):
             "init", self.project, "--question", self.question, "--marketplace", MARKET
         )
 
+    def test_focus_keeps_competing_derivations_and_shared_evidence_separate(self):
+        self.cli("init", self.project, "--question", "New architecture")
+        for name in ("delay", "mix"):
+            self.cli(
+                "evidence",
+                "candidate",
+                self.project,
+                name,
+                "--operation",
+                name,
+                "--assumption",
+                "memory matters",
+                "--prediction",
+                f"gain for {name}",
+                "--horizon",
+                "step 500",
+            )
+        both = self.cli("step", self.project, "proposal").stdout
+        self.assertIn("gain for delay", both)
+        self.assertIn("gain for mix", both)
+        view = json.loads(
+            self.cli(
+                "step", self.project, "design", "--candidate", "delay", "--json"
+            ).stdout
+        )
+        self.assertEqual(view["output"], "handoffs/candidates/delay/design.md")
+        self.assertIn("handoffs/candidates/delay/proposal.md", view["inputs"])
+        self.assertIn("handoffs/evidence.md", view["inputs"])
+        self.assertNotIn("gain for mix", view["evidence_context"])
+        self.assertFalse((self.project / view["output"]).exists())
+        self.cli("replan", self.project, "--workflow", "optimizer")
+        err = self.cli(
+            "step", self.project, "design", "--candidate", "delay", check=False
+        )
+        self.assertIn("changed candidate", err.stderr)
+
     def test_workflow_points_to_real_skills(self):
         self.create()
         guide = (self.project / "AGENTS.md").read_text()

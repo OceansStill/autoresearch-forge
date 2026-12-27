@@ -36,6 +36,7 @@ REQUESTS = (
 PAIRS = (
     ("matched", True, {}),
     ("matched reports", True, {"reports": True}),
+    ("punctuation", True, {"before": "lower loss."}),
     ("single miss", False, {"single": True}),
     ("duplicate contents", False, {"copy": True}),
     ("repeated intervention", False, {"fix": "one"}),
@@ -46,6 +47,9 @@ PAIRS = (
     ("other prediction", False, {"before": "stable loss"}),
     ("same study", False, {"reports": True, "study_id": "one"}),
     ("short training", False, {"reports": True, "status": "undertrained"}),
+    ("late prediction", False, {"reports": True, "coverage": "uncovered"}),
+    ("single seed", False, {"reports": True, "coverage": "limited"}),
+    ("different window", False, {"reports": True, "window": [16, 64]}),
     ("test receipt", False, {"reports": True, "synthetic": True}),
     ("implementation bug", False, {"reason": "implementation"}),
 )
@@ -81,6 +85,8 @@ def replay(root, changes):
                 study_id=change.get("study_id", key),
                 status=change.get("status", "complete"),
                 synthetic=change.get("synthetic", False),
+                learning_window=change.get("window", [8, 32]),
+                window_coverage={"status": change.get("coverage", "covered")},
             )
         path = root / (key + ".json")
         path.write_text(json.dumps(data))

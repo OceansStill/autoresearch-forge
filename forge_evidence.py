@@ -5,6 +5,8 @@ import fcntl
 import hashlib
 import json
 from pathlib import Path
+import re
+import unicodedata
 
 from forge_prompts import PROMPTS
 
@@ -266,6 +268,11 @@ def _training_scope(root, key, data, limits):
             raise ValueError("Study ID does not match its training directory")
         if type(data.get("synthetic")) is not bool:
             limits.add("synthetic_unknown")
+        if "window_coverage" in data or "learning_window" in data:
+            window = data.get("window_coverage")
+            coverage = window.get("status") if isinstance(window, dict) else None
+            if coverage != "covered":
+                limits.add("window=" + str(coverage or "unknown"))
         limits.add("validation_only")
         return "forge", "unmeasured"
 
@@ -289,6 +296,57 @@ def _training_scope(root, key, data, limits):
     return "agsci", final
 
 
+def _label(value):
+    if not re.fullmatch(r"[\w][\w.-]{0,63}", value):
+        raise ValueError(
+            "Use a short identifier with letters, digits, dots, underscores or hyphens"
+        )
+    return value
+
+
+def _phrase(value):
+    # Keep the case of mathematical symbols, signs, units and decimal points.
+    text = unicodedata.normalize("NFC", " ".join(value.split()))
+    return text.removesuffix(".").removesuffix("。").strip() or text
+
+
+def _tested_final(args, src, sources):
+    """A native outcome needs both the original verifier and a scientific interpretation."""
+    from forge_training import import_v3, project_context
+
+    why = " ".join((args.test_rationale or "").split())
+    if (
+        not why
+        or not args.verify_run
+        or len(sources) != 1
+        or args.reason != "failed-prediction"
+    ):
+        raise ValueError(
+            "Use --verify-run and --test-rationale with one native index for a failed prediction"
+        )
+    index = src.read(sources[0])
+    run = args.verify_run.expanduser().resolve()
+    if (
+        index.get("backend") != "agsci"
+        or index.get("source") != str(run)
+        or index.get("final_evaluation") != "qualified"
+    ):
+        raise ValueError(
+            "Supply a qualified import for this run from train import-v3 --verify-final"
+        )
+    verified = import_v3(run, verify=True)
+    verified["project_context"] = project_context(src.root)
+    if verified != index:
+        raise ValueError(
+            "Native evidence changed. Refresh the verified index before interpreting it"
+        )
+    return dict(
+        test_rationale=why,
+        native_task=index["task_tree_sha256"],
+        native_program=index["program_tree_sha256"],
+    )
+
+
 def _learn(args, src):
     change = {}
     for key in ("scope", "before", "after"):
@@ -296,7 +354,7 @@ def _learn(args, src):
         if not text:
             raise ValueError(f"Empty {key}")
         change[key] = text
-    if change["before"] == change["after"]:
+    if _phrase(change["before"]) == _phrase(change["after"]):
         raise ValueError("Describe what changed in the next prediction or control")
     if args.reason == "failed-prediction":
         for key in ("premise", "fix"):
@@ -304,13 +362,22 @@ def _learn(args, src):
             if not value:
                 raise ValueError("A failed prediction needs both --premise and --fix")
             change[key] = value
-    elif args.premise or args.fix:
-        raise ValueError("Use --premise and --fix with --reason failed-prediction")
+        if getattr(args, "claim_id", None) is not None:
+            change["claim_id"] = _label(args.claim_id)
+    elif args.premise or args.fix or getattr(args, "claim_id", None) is not None:
+        raise ValueError(
+            "Use --premise, --fix and optional --claim-id with --reason failed-prediction"
+        )
     limits = set()
     if args.reason in ("undertrained", "implementation", "inconclusive"):
         limits.add(args.reason)
     runs = []
     sources = list(dict.fromkeys(src.add(name) for name in args.source))
+    if (
+        getattr(args, "verify_run", None)
+        or getattr(args, "test_rationale", None) is not None
+    ):
+        change.update(_tested_final(args, src, sources))
     for key in sources:
         training = key.startswith("training/runs/")
         if training and not (
@@ -326,6 +393,7 @@ def _learn(args, src):
                 limits.add("synthetic")
             if (
                 args.reason == "failed-prediction"
+                and "test_rationale" not in change
                 and "status" in data
                 and data["status"] != "complete"
             ):
@@ -346,6 +414,8 @@ def _learn(args, src):
                         "status": status,
                         "scope": data.get("scope"),
                         "horizons": data.get("horizons"),
+                        "learning_window": data.get("learning_window"),
+                        "window_coverage": data.get("window_coverage"),
                         "metric": data.get("metric"),
                         "direction": data.get("direction"),
                         "search_outcome": data.get("reported_search_outcome"),
@@ -383,7 +453,8 @@ def _current(root, event):
         # Old lessons could promote a synthetic trial receipt. Rebind the report.
         return False
     if (
-        event["kind"] in {"spark", "review"}
+        event["kind"] in {"spark", "review", "candidate"}
+        or event.get("track")
         or event.get("runs")
         or event.get("premise")
     ):
@@ -409,10 +480,17 @@ def _families(event):
     return "same" if reviewer == executor else "distinct"
 
 
-def review_context(project):
+def review_context(project, candidate=None):
     """Return only summary fields from the latest review. Never fall back to older evidence."""
     root = Path(project).resolve()
-    latest = next((e for e in reversed(_events(root)) if e["kind"] == "review"), None)
+    latest = next(
+        (
+            e
+            for e in reversed(_events(root))
+            if e["kind"] == "review" and e.get("track") == candidate
+        ),
+        None,
+    )
     if not latest or not _current(root, latest):
         return None
     return {
@@ -524,15 +602,50 @@ def premise_context(root, records):
     for event in records:
         if event["kind"] != "learn" or event["status"] != "failed-prediction":
             continue
-        # Local validation can question a premise at that horizon only.
-        if set(event["limits"]) - {"validation_only", "final_evaluation=unmeasured"}:
+        # Never pool local validation with sealed results or different learning windows.
+        native = event.get("native_task")
+        allowed = {"validation_only", "final_evaluation=unmeasured"}
+        if native and event.get("test_rationale"):
+            allowed = {
+                "native_index",
+                "imported",
+                "final_evaluation=qualified",
+            }
+            if set(event["limits"]) != allowed:
+                continue
+        if set(event["limits"]) - allowed:
             continue
         if not _current(root, event):
             continue
-        group = (event["scope"], event["premise"], event["before"])
+        claim = (
+            ("id", event["claim_id"])
+            if "claim_id" in event
+            else ("text", _phrase(event["premise"]), _phrase(event["before"]))
+        )
+        windows = sorted(
+            {
+                _digest(
+                    [
+                        r.get("metric"),
+                        r.get("direction"),
+                        r.get("learning_window") or r.get("horizons"),
+                    ]
+                )
+                for r in event["runs"]
+            }
+        )
+        group = (
+            event.get("track"),
+            native,
+            tuple(windows),
+            _phrase(event["scope"]),
+            claim,
+        )
         sources = {event["files"][key] for key in event["sources"]}
         studies = {run["id"] for run in event["runs"]}
-        fix = event["fix"].casefold()
+        if native:
+            studies.add(event["native_program"])
+        fix = _phrase(event["fix"]).casefold()
         seen_files, seen_runs, fixes = groups.setdefault(group, (set(), set(), {}))
         # A re-labelled copy cannot make an old observation a different intervention.
         if not sources.isdisjoint(seen_files) or not studies.isdisjoint(seen_runs):
@@ -547,11 +660,117 @@ def premise_context(root, records):
     return latest
 
 
-def step_context(project, stage):
-    """Expose references only. Scientific judgments remain with the requested step."""
+def _candidate(args, src):
+    track = _label(args.name)
+    if any(e.get("track") == track for e in _events(src.root)):
+        raise ValueError(
+            "Preserving the existing candidate. Choose a new name for a revision"
+        )
+    plan = _read(_inside(src.root, "forge-plan.json"))
+    if (
+        plan.get("question_sha256", src.files["question.md"])
+        != src.files["question.md"]
+    ):
+        raise ValueError(
+            "Replan for the current question before registering candidates"
+        )
+    details = {}
+    for key in ("operation", "assumption", "prediction", "horizon"):
+        value = " ".join(getattr(args, key).split())
+        if not value:
+            raise ValueError(f"Empty {key}")
+        details[key] = value
+    for name in args.source:
+        src.add(name)
+    folder = _inside(src.root, f"handoffs/candidates/{track}")
+    folder.mkdir(parents=True, exist_ok=False)
+    return dict(track=track, status="hypothesis", **details)
+
+
+def _select(root, records, track):
+    card = next(
+        (e for e in records if e["kind"] == "candidate" and e["track"] == track), None
+    )
+    if not card or not _current(root, card):
+        raise ValueError(
+            "Unknown or changed candidate. Check evidence list for this question and workflow"
+        )
+    _inside(root, f"handoffs/candidates/{_label(track)}")
+    return card
+
+
+def candidate_step(project, step, track):
+    """Keep question discovery shared and write each mechanism's work separately."""
+    root = project.resolve()
+    folder = f"handoffs/candidates/{_label(track)}"
+
+    def path(name):
+        if name.startswith("handoffs/") and name not in {
+            "handoffs/directions.md",
+            "handoffs/evidence.md",
+        }:
+            name = f"{folder}/{Path(name).name}"
+            _inside(root, name)
+        return name
+
+    return dict(
+        step,
+        candidate=track,
+        inputs=[path(name) for name in step["inputs"]],
+        output=path(step["output"]),
+    )
+
+
+def _bind(root, src, track, data):
+    card = _select(root, _events(root), track)
+    # Bind to the exact card and its inputs, so a changed source also invalidates the lesson.
+    src.add(LEDGER / (card["id"] + ".json"))
+    for name, digest in card["files"].items():
+        src.add(name, digest)
+    data.update(track=track, candidate_record=card["id"])
+
+
+def _step_entries(records, kind):
+    entries = [e for e in records if e["kind"] == kind]
+    if kind == "atlas":
+        return entries[-1:]
+    groups = {}
+    for event in entries:
+        # Retain older unlabelled Spark runs as independent leads too.
+        key = event.get("track") or (event.get("run") if kind == "spark" else None)
+        groups.setdefault(key, []).append(event)
+    return [
+        e for batch in groups.values() for e in batch[-3 if kind == "learn" else -1 :]
+    ]
+
+
+def step_context(project, stage, candidate=None):
+    """Show scoped summaries and references. Keep the underlying data local."""
     root = Path(project).resolve()
     records = _events(root)
     lines = []
+    if candidate is not None:
+        _select(root, records, candidate)
+        records = [
+            e for e in records if e.get("track") == candidate or e["kind"] == "atlas"
+        ]
+    cards = [e for e in records if e["kind"] == "candidate"]
+    for card in cards:
+        ref = f"{LEDGER}/{card['id']}.json"
+        if not _current(root, card):
+            lines.append(
+                f"Changed candidate · {card['track']} · {ref}. Recheck before reuse."
+            )
+            continue
+        lines.append(f"Hypothesis · {card['track']} · {ref}")
+        lines.append(
+            f"Operation · {card['operation']} · Assumption · {card['assumption']}"
+        )
+        lines.append(f"Prediction · {card['prediction']} · Horizon · {card['horizon']}")
+    if len(cards) > 1 and stage in {"proposal", "design", "decision"}:
+        lines.append(
+            "Compare predictions against the same simple rival. Reconsider earlier candidates if new evidence separates them. Use --candidate NAME to focus."
+        )
     if stage in {"directions", "evidence", "proposal", "decision"}:
         cue = premise_context(root, records)
         if cue:
@@ -563,13 +782,17 @@ def step_context(project, stage):
         ),
         ("spark", {"proposal", "novelty", "design", "decision"}),
         ("review", {"decision", "memory", "writing"}),
-        ("learn", {"directions", "evidence", "proposal", "design", "memory"}),
+        (
+            "learn",
+            {"directions", "evidence", "proposal", "design", "decision", "memory"},
+        ),
     ):
         if stage not in use:
             continue
-        entries = [e for e in records if e["kind"] == kind]
-        for event in entries[-3 if kind == "learn" else -1 :]:
+        for event in _step_entries(records, kind):
             ref = f"{LEDGER}/{event['id']}.json"
+            if event.get("track"):
+                ref = f"{event['track']} · {ref}"
             if not _current(root, event):
                 lines.append(f"Changed evidence · {ref}. Recheck before use.")
                 continue
@@ -615,12 +838,21 @@ def step_context(project, stage):
                         "Study provenance unknown. Recheck the report before research use."
                     )
                     continue
+                if event.get("test_rationale"):
+                    lines.append(
+                        "Recorded interpretation of a rechecked final · "
+                        + event["test_rationale"]
+                    )
+                if any(flag.startswith("window=") for flag in event["limits"]):
+                    lines.append(
+                        "The learning window is unresolved. Keep longer-term predictions open."
+                    )
                 if len(event["sources"]) > 1:
                     lines.append(
                         "Compare the evidence across sources. Revisit the assumption that conflicts with the observations."
                     )
                 lines.append(
-                    "Check scope and limits. Compare before and after, then state which prediction or control changes."
+                    f"Recorded revision · {event['scope']} · {event['before']} → {event['after']}"
                 )
     return "\n".join(lines)
 
@@ -637,12 +869,27 @@ def _handle(args):
         return _export(root, args)
     if kind == "list":
         for event in _events(root):
+            if args.candidate is not None and event.get("track") != args.candidate:
+                continue
             state = "current" if _current(root, event) else "changed"
-            print(event["id"], event["kind"], event["status"], state)
+            print(
+                event["id"],
+                event["kind"],
+                event["status"],
+                state,
+                *([event["track"]] if event.get("track") else []),
+            )
         return
     src = Sources(root)
     src.add("question.md")
-    data = {"spark": _spark, "review": _review, "learn": _learn}[kind](args, src)
+    data = {
+        "candidate": _candidate,
+        "spark": _spark,
+        "review": _review,
+        "learn": _learn,
+    }[kind](args, src)
+    if getattr(args, "candidate", None) is not None:
+        _bind(root, src, args.candidate, data)
     _save(root, kind, data, src)
 
 
@@ -652,6 +899,7 @@ def register(commands):
     )
     actions = main.add_subparsers(dest="action", required=True)
     for name, tip in (
+        ("candidate", "Keep one distinguishable mechanism and its prediction in view"),
         (
             "spark",
             "Bind a native Idea Spark run to its candidate and retrieval evidence",
@@ -667,7 +915,19 @@ def register(commands):
         cmd = actions.add_parser(name, help=tip)
         cmd.set_defaults(handler=_handle)
         cmd.add_argument("project", type=Path)
-        if name == "spark":
+        if name in {"spark", "review", "learn", "list"}:
+            cmd.add_argument("--candidate", help="A registered candidate name")
+        if name == "candidate":
+            cmd.add_argument("name")
+            for key in ("operation", "assumption", "prediction", "horizon"):
+                cmd.add_argument("--" + key, required=True)
+            cmd.add_argument(
+                "--source",
+                action="append",
+                default=[],
+                help="Project-relative supporting file, repeatable",
+            )
+        elif name == "spark":
             cmd.add_argument("run_dir", type=Path)
         elif name == "review":
             cmd.add_argument("--contract")
@@ -682,6 +942,19 @@ def register(commands):
             )
             cmd.add_argument(
                 "--fix", help="Distinct change tested against that prediction"
+            )
+            cmd.add_argument(
+                "--claim-id",
+                help="Stable ID for one premise and prediction under the same scope",
+            )
+            cmd.add_argument(
+                "--verify-run",
+                type=Path,
+                help="Recheck one imported native final against its original run",
+            )
+            cmd.add_argument(
+                "--test-rationale",
+                help="How the qualified final tested and missed the prediction",
             )
         elif name == "export":
             cmd.add_argument("id")

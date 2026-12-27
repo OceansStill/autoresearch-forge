@@ -1,6 +1,6 @@
 {
-  "version": "3.3.0",
-  "guide_bytes": 2838,
+  "version": "3.4.0",
+  "guide_bytes": 3194,
   "scope": {
     "total": 16,
     "enabled": {
@@ -22,18 +22,19 @@
     }
   },
   "premise": {
-    "total": 14,
-    "positives": 2,
+    "total": 18,
+    "positives": 3,
     "off": {
       "hits": 0,
       "false_alarms": [],
       "misses": [
         "matched",
-        "matched reports"
+        "matched reports",
+        "punctuation"
       ]
     },
     "count_only": {
-      "hits": 2,
+      "hits": 3,
       "false_alarms": [
         "duplicate contents",
         "repeated intervention",
@@ -44,12 +45,15 @@
         "other prediction",
         "same study",
         "short training",
+        "late prediction",
+        "single seed",
+        "different window",
         "test receipt"
       ],
       "misses": []
     },
     "scoped": {
-      "hits": 2,
+      "hits": 3,
       "false_alarms": [],
       "misses": []
     }

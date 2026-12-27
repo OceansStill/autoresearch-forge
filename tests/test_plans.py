@@ -147,6 +147,25 @@ class PlanTests(unittest.TestCase):
             ("只要研究方向，不做实验", "general", "directions"),
             ("只给我几个科学问题，涉及批量实验", "general", "directions"),
             ("Architecture ideas only", "architecture", "directions"),
+            ("设计一个新架构，选择何时更新状态，只做方案。", "architecture", "design"),
+            ("只想做一个开放探索，哪些现象值得研究？", "mechanism", "directions"),
+            ("仅给出三个全新的研究方向", "general", "directions"),
+            ("Just give me a few new research questions.", "general", "directions"),
+            (
+                "为现有模型设计一种新的循环计算单元，先写提案就好。",
+                "architecture",
+                "proposal",
+            ),
+            ("只提出一个新的架构，不要做实验", "architecture", "proposal"),
+            ("只提出一个新的架构，不做实验", "architecture", "proposal"),
+            (
+                "Only propose a new architecture. No training.",
+                "architecture",
+                "proposal",
+            ),
+            ("Draft a proposal only for a recurrent cell.", "architecture", "proposal"),
+            ("Design a new block. Don't run experiments.", "architecture", "design"),
+            ("不只提出一个新的架构，还需要检验它。", "architecture", "memory"),
         ]
         for question, expected, last in cases:
             with self.subTest(question=question):
@@ -162,6 +181,79 @@ class PlanTests(unittest.TestCase):
         self.assertEqual(formula["id"], "aris:formula-derivation")
         self.assertEqual(proposal["inputs"], ["question.md", "research-wiki/"])
         self.assertNotIn("campaign", plan["routing_note"])
+        explicit = compose(
+            self.skills, "Only derive a new optimizer", through="proposal"
+        )
+        self.assertEqual(explicit["steps"], plan["steps"])
+
+    def test_proposal_and_derivation_are_distinct(self):
+        plan = compose(self.skills, "基于机制分析，只提出一个新的架构。")
+        self.assertEqual(plan["workflow"], "architecture")
+        self.assertIn("background", plan["routing_note"])
+        self.assertIn("mechanism", plan["routing_note"])
+        self.assertIn("forward computation", plan["routing_note"])
+        self.assertIn("internal retrieval", plan["routing_note"])
+        self.assertEqual(
+            [s["id"] for s in plan["steps"][-1]["skills"]],
+            RECIPES["architecture"]["proposal"]["skills"],
+        )
+
+    def test_omit_novelty_independently_of_the_endpoint(self):
+        for q in (
+            "从训练动力学推导新架构，先不要查新，也不要训练。",
+            "Design a new architecture without checking novelty or running experiments.",
+            "Design a new architecture. No training or novelty check.",
+        ):
+            with self.subTest(question=q):
+                plan = compose(self.skills, q)
+                self.assertEqual(plan["steps"][-1]["stage"], "design")
+                self.assertIn("internal retrieval", plan["routing_note"])
+                self.assertNotIn("novelty", [s["stage"] for s in plan["steps"]])
+                self.assertNotIn("handoffs/novelty.md", plan["steps"][-1]["inputs"])
+        q = "只提出一个新的架构，先不查新。"
+        short = compose(self.skills, q, skip=["novelty"])
+        self.assertNotIn("novelty", short["remaining_stages"])
+        longer = compose(self.skills, q, previous=short, through="results")
+        self.assertNotIn("novelty", [s["stage"] for s in longer["steps"]])
+        explicit = compose(self.skills, q, through="novelty")
+        self.assertEqual(explicit["steps"][-1]["stage"], "novelty")
+        full = compose(
+            self.skills, q, through="memory", use=["novelty=aris:novelty-check"]
+        )
+        self.assertIn("novelty", [s["stage"] for s in full["steps"]])
+
+    def test_no_retrieval_replaces_default_searches(self):
+        for q in (
+            "只提出一个新的架构，不要做任何检索。",
+            "只推导新优化器，不要联网。",
+            "Explain a causal effect. No literature search or training.",
+        ):
+            with self.subTest(question=q):
+                plan = compose(self.skills, q)
+                validate_plan(plan)
+                skills = {s["id"] for step in plan["steps"] for s in step["skills"]}
+                self.assertIn("aris:formula-derivation", skills)
+                self.assertNotIn("aris:research-lit", skills)
+                self.assertFalse(
+                    any(
+                        s.startswith(("researchstudio-idea:", "forge-atlas:"))
+                        for s in skills
+                    )
+                )
+                self.assertNotIn("novelty", plan["remaining_stages"])
+        q = "New architecture. No retrieval. Directions only."
+        short = compose(self.skills, q)
+        self.assertEqual([s["stage"] for s in short["steps"]], ["directions"])
+        longer = compose(self.skills, q, previous=short, through="memory")
+        self.assertNotIn("idea-spark", json.dumps(longer))
+        self.assertNotIn("orchestra-ai-research:autoresearch", json.dumps(longer))
+        explicit = compose(
+            self.skills,
+            q,
+            through="proposal",
+            use=["proposal=researchstudio-idea:idea-spark"],
+        )
+        self.assertIn("internal retrieval", explicit["routing_note"])
 
     def test_explain_ambiguity_and_honor_explicit_options(self):
         question = "Design a new architecture with AdamW. No training."
@@ -187,6 +279,11 @@ class PlanTests(unittest.TestCase):
         self.assertEqual(same["version"], VERSION)
         reconsidered = compose(self.skills, question, previous=old, workflow="auto")
         self.assertEqual(reconsidered["workflow"], "architecture")
+        old["version"] = "3.3.0"
+        validate_plan(old)
+        self.assertEqual(
+            compose(self.skills, question, previous=old)["steps"], old["steps"]
+        )
 
     def test_every_skill_can_be_selected_alone(self):
         for key, skill in self.skills.items():

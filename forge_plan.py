@@ -3,7 +3,7 @@
 from copy import deepcopy
 
 import forge_prompts
-from forge_recipes import RECIPES, framing_request, infer_intent, step as recipe_step
+from forge_recipes import RECIPES, framing_request, plan_request, step as recipe_step
 from forge_registry import VERSION
 
 # Capabilities check the shipped defaults. Explicit assignments can cross labels.
@@ -19,6 +19,11 @@ STAGES = {
     "writing": ("writing",),
 }
 WORKFLOWS = ("auto", *RECIPES, "custom")
+TARGETS = {
+    "architecture": "the model's forward computation",
+    "optimizer": "the optimizer's parameter updates",
+    "mechanism": "a causal explanation for the observation",
+}
 
 
 def check_recipes(registry):
@@ -63,6 +68,35 @@ def _resolve(ids, registry):
     return result
 
 
+def _preset(workflow, request):
+    """Scope default skills before applying explicit selections."""
+    recipe = {} if workflow == "custom" else deepcopy(RECIPES[workflow])
+    if request.no_retrieval:
+        if "directions" in recipe:
+            recipe["directions"] = recipe_step(
+                "Develop unverified leads from the supplied context alone.",
+                "orchestra-ai-research:creative-thinking-for-research",
+            )
+        if "evidence" in recipe:
+            recipe["evidence"] = recipe_step(
+                "Check only supplied observations. Identify missing evidence without retrieval.",
+                "aris:analyze-results",
+            )
+        if "proposal" in recipe and workflow != "theory":
+            recipe["proposal"] = recipe_step(
+                "Develop a testable mechanism from the supplied material alone. Leave novelty unresolved.",
+                "aris:formula-derivation",
+            )
+        if "decision" in recipe and workflow != "theory":
+            # Orchestra's outer loop would revisit the literature.
+            recipe["decision"] = recipe_step(
+                "Audit the supplied results against the prediction and state their limits.",
+                "aris:experiment-audit",
+                "aris:result-to-claim",
+            )
+    return recipe
+
+
 def compose(
     registry,
     question,
@@ -82,6 +116,9 @@ def compose(
     remaining = []
     notes = []
     guidance = {}
+    request = plan_request(question)
+    replacements, additions = assignments(use), assignments(add)
+    prompts = assignments(prompt, "STAGE=NAME[,NAME]")
     if previous is not None and workflow is None:
         workflow, matched = previous["workflow"], previous["matched"]
         recipe = {
@@ -95,16 +132,22 @@ def compose(
         guidance = {s["stage"]: dict(s.get("prompts", {})) for s in previous["steps"]}
         if through in remaining:
             # Explicitly extend a truncated preset without resetting its active steps.
+            defaults = _preset(workflow, request)
             for stage in remaining:
-                recipe[stage] = deepcopy(RECIPES[workflow][stage])
+                recipe[stage] = defaults[stage]
             remaining = []
         notes.append(
             "Kept project selections. Use --workflow auto to reconsider the question."
         )
     else:
-        inferred, hits, alternatives, limit = infer_intent(question)
+        limit = request.limit
         if workflow in (None, "auto"):
-            workflow, matched = inferred, hits
+            workflow, matched = request.workflow, request.matched
+            if request.background:
+                notes.append(f"Using {', '.join(request.background)} as background.")
+            alternatives = [
+                k for k in request.alternatives if k not in request.background
+            ]
             if alternatives:
                 notes.append(
                     "Also matched "
@@ -117,7 +160,7 @@ def compose(
                 )
         else:
             notes.append("Using the specified workflow.")
-        recipe = {} if workflow == "custom" else deepcopy(RECIPES[workflow])
+        recipe = _preset(workflow, request)
         if (
             workflow != "custom"
             and through in (None, "directions")
@@ -125,7 +168,7 @@ def compose(
             and limit not in recipe
         ):
             recipe = {
-                "directions": deepcopy(RECIPES["general"]["directions"]),
+                "directions": _preset("general", request)["directions"],
                 **recipe,
             }
         if (
@@ -149,23 +192,28 @@ def compose(
             )
         if through is None and limit in recipe:
             through = limit
-            if limit == "proposal":
-                # Asking only for a derivation must not silently add upstream
-                # literature retrieval, ideation or Idea Spark's own search.
-                recipe = {
-                    s: task
-                    for s, task in recipe.items()
-                    if s not in ("directions", "evidence")
-                }
-                recipe["proposal"] = recipe_step(
-                    "Derive the requested rule from the supplied assumptions. Show limiting cases and unresolved steps.",
-                    "aris:formula-derivation",
-                )
-            notes.append(
-                f"Inferred a stopping point at {through}. Override with --through."
+            notes.append(f"Inferred a stop at {through}. Override with --through.")
+        if through == "proposal" and request.derive_only and "proposal" in recipe:
+            # A bare derivation needs neither upstream searches nor Idea Spark.
+            recipe.pop("directions", None)
+            recipe.pop("evidence", None)
+            recipe["proposal"] = recipe_step(
+                "Derive the requested rule from the supplied assumptions. Show limiting cases and unresolved steps.",
+                "aris:formula-derivation",
             )
 
-    replacements, additions = assignments(use), assignments(add)
+        # Excluding a middle step is independent of the requested stopping
+        # point. Omit it from both the active recipe and future extensions.
+        if (request.no_novelty or request.no_retrieval) and "novelty" in recipe:
+            if through == "novelty" or any(
+                "novelty" in m for m in (replacements, additions, prompts)
+            ):
+                notes.append("Explicit options retain novelty despite the exclusion.")
+            else:
+                del recipe["novelty"]
+                skip = set(skip) - {"novelty"}
+                notes.append("Omitted the separate novelty check as requested.")
+
     for stage, ids in replacements.items():
         if stage not in recipe:
             recipe[stage] = {
@@ -201,7 +249,13 @@ def compose(
         raise ValueError(
             "Empty plan. For a custom workflow supply at least one --use assignment."
         )
-    if "novelty" not in recipe and any(
+    if workflow in TARGETS:
+        notes.insert(0, f"Targeting {TARGETS[workflow]}.")
+    if request.no_retrieval:
+        notes.append(
+            "Use supplied material only. Check selected skills for retrieval before use."
+        )
+    if ("novelty" not in recipe or request.no_retrieval) and any(
         "researchstudio-idea:idea-spark" in task["skills"] for task in recipe.values()
     ):
         notes.append(
@@ -209,7 +263,7 @@ def compose(
         )
 
     inputs = ["question.md", "research-wiki/"]
-    for stage, ids in assignments(prompt, "STAGE=NAME[,NAME]").items():
+    for stage, ids in prompts.items():
         if stage not in recipe:
             raise ValueError(f"Cannot assign prompts to absent step {stage}")
         guidance[stage] = forge_prompts.select(ids)
@@ -247,7 +301,7 @@ def compose(
 
 def validate_plan(plan):
     """Check paths before reading status or using a project as a replan base."""
-    if plan["version"] not in {"3.0.0", "3.1.0", "3.2.0", VERSION} or plan[
+    if plan["version"] not in {"3.0.0", "3.1.0", "3.2.0", "3.3.0", VERSION} or plan[
         "workflow"
     ] not in (
         *RECIPES,

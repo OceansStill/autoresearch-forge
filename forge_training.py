@@ -7,7 +7,7 @@ import math
 import os
 from pathlib import Path
 import shlex
-from statistics import mean
+from statistics import mean, stdev
 import subprocess
 import sys
 import tempfile
@@ -127,6 +127,7 @@ def create(project, folder, kind, demo):
         "direction": "min",
         "seeds": [7, 19],
         "horizons": [8, 32, 128] if demo else [],
+        "learning_window": [32, 128] if demo else None,
         "tuning": [{"lr": 0.01}, {"lr": 0.05}] if demo else [{}],
         "exposure_unit": "examples" if demo else "tokens",
         "compute_unit": "feature updates" if demo else "FLOP",
@@ -176,6 +177,16 @@ def check(study):
             raise ValueError(f"Check {key} in training/study.json")
     if sorted(study["horizons"]) != study["horizons"]:
         raise ValueError("List evaluation horizons in increasing order")
+    window = study.get("learning_window")
+    if window is not None and (
+        not isinstance(window, list)
+        or len(window) != 2
+        or any(type(n) is not int or n < 1 for n in window)
+        or window[0] >= window[1]
+    ):
+        raise ValueError(
+            "Use two increasing positive steps or null for learning_window"
+        )
     tolerance = study["compute_tolerance"]
     if type(tolerance) not in (int, float) or not 0 <= tolerance < 1:
         raise ValueError(
@@ -327,6 +338,62 @@ def matched(group, tolerance):
     ) <= min(compute) * (1 + tolerance)
 
 
+def window_coverage(study, steps):
+    """Check the two predicted checkpoints without interpolating between them."""
+    window = study.get("learning_window")
+    limits = []
+    if window is None:
+        status = "undeclared"
+    else:
+        if window[0] not in steps:
+            limits.append("missing_start")
+        if window[1] not in steps:
+            limits.append("missing_end")
+        status = "uncovered" if limits else "covered"
+    if len(steps) < 2:
+        limits.append("single_horizon" if steps else "no_horizons")
+    if len(study["seeds"]) == 1:
+        limits.append("single_seed")
+        if status == "covered":
+            status = "limited"
+    return {"status": status, "limits": limits, "seed_count": len(study["seeds"])}
+
+
+def window_summary(study, coverage):
+    window = study.get("learning_window")
+    label = f" at steps {window[0]} and {window[1]}" if window else ""
+    parts = [f"Learning window{label}", coverage["status"]]
+    return " · ".join(parts + [key.replace("_", " ") for key in coverage["limits"]])
+
+
+def compare(study, measured, tune, step):
+    values = {
+        seed: {v: measured[tune, seed, step, v]["value"] for v in study["variants"]}
+        for seed in study["seeds"]
+    }
+    means = {v: mean(row[v] for row in values.values()) for v in study["variants"]}
+    paired = [
+        {
+            "seed": seed,
+            "candidate_minus_baseline": row["candidate"] - row["baseline"],
+            "candidate_minus_control": row["candidate"] - row["control"],
+        }
+        for seed, row in values.items()
+    ]
+    return {
+        "step": step,
+        "tune": tune,
+        "means": means,
+        "candidate_minus_baseline": means["candidate"] - means["baseline"],
+        "candidate_minus_control": means["candidate"] - means["control"],
+        "paired_deltas": paired,
+        "paired_sd": {
+            key: stdev(row[key] for row in paired) if len(paired) > 1 else None
+            for key in ("candidate_minus_baseline", "candidate_minus_control")
+        },
+    }
+
+
 def report(root, study, trials):
     evidence = []
     measured = {}
@@ -386,21 +453,7 @@ def report(root, study, trials):
             status = "unmatched"
             break
         for tune in range(len(study["tuning"])):
-            averages = {
-                v: mean(measured[tune, s, horizon, v]["value"] for s in study["seeds"])
-                for v in study["variants"]
-            }
-            comparisons.append(
-                {
-                    "step": horizon,
-                    "tune": tune,
-                    "means": averages,
-                    "candidate_minus_baseline": averages["candidate"]
-                    - averages["baseline"],
-                    "candidate_minus_control": averages["candidate"]
-                    - averages["control"],
-                }
-            )
+            comparisons.append(compare(study, measured, tune, horizon))
     choices = {}
     if across_tuning and status == "complete":
         status = "unmatched"
@@ -410,7 +463,15 @@ def report(root, study, trials):
         for name in study["variants"]:
             row = best(last, key=lambda item: item["means"][name])
             choices[name] = {"tune": row["tune"], "validation_mean": row["means"][name]}
-    scope = "Validation only. Longer training and independent holdout results remain unknown."
+    matched_steps = sorted(
+        {row["step"] for row in comparisons} - {row["step"] for row in across_tuning}
+    )
+    coverage = window_coverage(study, matched_steps)
+    scope = (
+        "Validation only. Longer training and independent holdout results remain unknown. "
+        f"{window_summary(study, coverage)}. "
+        "Coverage alone cannot establish an effect. Check paired differences and precision."
+    )
     if across_tuning:
         scope += " Tuning slots differ in data order, exposure or compute. Compare only within a slot."
     if study["synthetic"]:
@@ -422,6 +483,8 @@ def report(root, study, trials):
         "project_context": study.get("project_context"),
         "variants": study["variants"],
         "horizons": study["horizons"],
+        "learning_window": study.get("learning_window"),
+        "window_coverage": {**coverage, "matched_steps": matched_steps},
         "compute_unit": study["compute_unit"],
         "exposure_unit": study["exposure_unit"],
         "compute_tolerance": study["compute_tolerance"],
@@ -580,10 +643,18 @@ def handle(args):
         raise ValueError("Preserving linked run directory")
     trials = list(matrix(study, study_id))
     if args.action == "plan":
+        preview = window_coverage(study, study["horizons"])
         if args.json:
-            print(json.dumps({"study_id": study_id, "study": study, "trials": trials}))
+            plan = {
+                "study_id": study_id,
+                "study": study,
+                "trials": trials,
+                "planned_window_coverage": preview,
+            }
+            print(json.dumps(plan))
         else:
             print(f"{study_id} · {len(trials)} trials · horizons {study['horizons']}")
+            print("Planned · " + window_summary(study, preview))
             for t in trials:
                 print(
                     f"{t['index']:4d} {t['variant']} · seed {t['seed']} · tuning {t['tune']}"
@@ -633,6 +704,12 @@ def handle(args):
             print(f"{data['status']} · {data['scope']}")
             for row in data["comparisons"]:
                 print(f"Step {row['step']} · tuning {row['tune']} · {row['means']}")
+                for key, sd in row["paired_sd"].items():
+                    pairs = ", ".join(
+                        f"seed {d['seed']} {d[key]:+.5g}" for d in row["paired_deltas"]
+                    )
+                    spread = "unavailable" if sd is None else f"{sd:.5g}"
+                    print(f"  {key.replace('_', ' ')} · {pairs} · paired SD {spread}")
             print(root if historical else root / "report.json")
         return
 

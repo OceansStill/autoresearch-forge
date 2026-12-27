@@ -10,7 +10,7 @@ Consult each installed `entrypoint` only for its part of the task. Native paths 
 
 ## Handoffs
 
-Use the selected output only. Link supporting files.
+Use the selected output only. Link supporting files. For competing mechanisms, compare the operation, assumption, distinctive prediction and learning window side by side. Use `step PROJECT STAGE --candidate NAME` for a named branch and follow its printed paths. Revisit an older branch when new evidence distinguishes it. Keep shared reading notes separate from measured results.
 
 | Output | What to preserve |
 | --- | --- |
@@ -20,7 +20,7 @@ Use the selected output only. Link supporting files.
 | `handoffs/novelty.md` | Closest primary work and search gaps. When combined, use Scoop Check and Paper Search within ARIS Novelty Check. Scores alone cannot establish novelty. |
 | `handoffs/design.md` | Baseline, matched controls, split, cost, decision metric and expected learning horizon. |
 | `handoffs/results.md` | Commands, data versions, run IDs, measurements, failures and costs. Keep final evaluation independent. |
-| `handoffs/decision.md` | Which prediction was tested, limitations and what would change the decision. Separate proof from conjecture. |
+| `handoffs/decision.md` | Which prediction was tested, whether the learning window was observed and what would change the decision. Separate proof from conjecture. |
 | `research-wiki/` or `handoffs/memory.md` | Scoped evidence and a revised prediction. Verify links. Keep native memory transfers explicit. |
 | `handoffs/writing.md` | Support each claim with a result, proof or citation. |
 
