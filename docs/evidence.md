@@ -63,6 +63,8 @@ Each registration adds a content-addressed JSON record to `research-wiki/forge/`
 
 For relevant stages, `step` points to recent evidence so a scientist can check applicability before using it. The same references appear in `evidence_context` when using `step --json`. The evidence files may contain unpublished results. Keep the Wiki private.
 
+When two distinct fixes fail the same prediction, record each with `--reason failed-prediction --premise "…" --fix "…"`. Use the same scope and prediction to compare the attempts. [Recheck the shared assumption](discovery.md#repeated-failures) before another local change. Short, incomplete or inconclusive trials retain their own labels.
+
 To transfer one lesson to a local EvoSkills memory directory, first inspect its JSON entry. The following command appends the selected scope, change and limits to `experiment-memory.md`. Set `--store ideation` to use `ideation-memory.md` instead. The destination is resolved from the current shell directory. Use a local directory you designate for that workspace.
 
 ```bash

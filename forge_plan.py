@@ -2,7 +2,8 @@
 
 from copy import deepcopy
 
-from forge_recipes import RECIPES, infer_intent, step as recipe_step
+import forge_prompts
+from forge_recipes import RECIPES, framing_request, infer_intent, step as recipe_step
 from forge_registry import VERSION
 
 # Capabilities check the shipped defaults. Explicit assignments can cross labels.
@@ -31,13 +32,13 @@ def check_recipes(registry):
                     raise ValueError(f"Check {name}/{stage} assignment for {key}")
 
 
-def assignments(values):
+def assignments(values, example="STAGE=plugin:skill[,plugin:skill]"):
     mapping = {}
     for value in values:
         stage, sep, skills = value.partition("=")
         ids = [s.strip() for s in skills.split(",")]
         if not sep or stage not in STAGES or "" in ids:
-            raise ValueError(f"Expected STAGE=plugin:skill[,plugin:skill], got {value}")
+            raise ValueError(f"Expected {example}, got {value}")
         if stage in mapping:
             raise ValueError(
                 f"Combine assignments for {stage} in one comma-separated list"
@@ -69,6 +70,7 @@ def compose(
     workflow=None,
     use=(),
     add=(),
+    prompt=(),
     skip=(),
     through=None,
     previous=None,
@@ -79,6 +81,7 @@ def compose(
     matched = []
     remaining = []
     notes = []
+    guidance = {}
     if previous is not None and workflow is None:
         workflow, matched = previous["workflow"], previous["matched"]
         recipe = {
@@ -89,6 +92,7 @@ def compose(
             for step in previous["steps"]
         }
         remaining = previous.get("remaining_stages", [])
+        guidance = {s["stage"]: dict(s.get("prompts", {})) for s in previous["steps"]}
         if through in remaining:
             # Explicitly extend a truncated preset without resetting its active steps.
             for stage in remaining:
@@ -114,6 +118,35 @@ def compose(
         else:
             notes.append("Using the specified workflow.")
         recipe = {} if workflow == "custom" else deepcopy(RECIPES[workflow])
+        if (
+            workflow != "custom"
+            and through in (None, "directions")
+            and limit == "directions"
+            and limit not in recipe
+        ):
+            recipe = {
+                "directions": deepcopy(RECIPES["general"]["directions"]),
+                **recipe,
+            }
+        if (
+            "directions" in recipe
+            and through in (None, "directions")
+            and (focus := framing_request(question))
+        ):
+            wish = focus == "wish"
+            task = (
+                "State the research goal only."
+                if wish
+                else "Refine the research question only."
+            )
+            recipe["directions"] = recipe_step(
+                task
+                + " Use supplied context. Stop before proposing methods or ranking ideas.",
+                "orchestra-ai-research:creative-thinking-for-research",
+            )
+            guidance["directions"] = forge_prompts.select(
+                ("wish",) if wish else ("reframe", "sharpen")
+            )
         if through is None and limit in recipe:
             through = limit
             if limit == "proposal":
@@ -176,6 +209,10 @@ def compose(
         )
 
     inputs = ["question.md", "research-wiki/"]
+    for stage, ids in assignments(prompt, "STAGE=NAME[,NAME]").items():
+        if stage not in recipe:
+            raise ValueError(f"Cannot assign prompts to absent step {stage}")
+        guidance[stage] = forge_prompts.select(ids)
     steps = []
     for stage, spec in recipe.items():
         output = f"handoffs/{stage}.md"
@@ -190,6 +227,12 @@ def compose(
                 "output": output,
             }
         )
+        if stage not in guidance:
+            guidance[stage] = forge_prompts.select(
+                forge_prompts.defaults(workflow, stage)
+            )
+        if guidance[stage]:
+            steps[-1]["prompts"] = guidance[stage]
         if output not in inputs:
             inputs.append(output)
     return {
@@ -204,7 +247,7 @@ def compose(
 
 def validate_plan(plan):
     """Check paths before reading status or using a project as a replan base."""
-    if plan["version"] not in {"3.0.0", VERSION} or plan["workflow"] not in (
+    if plan["version"] not in {"3.0.0", "3.1.0", VERSION} or plan["workflow"] not in (
         *RECIPES,
         "custom",
     ):
@@ -227,6 +270,12 @@ def validate_plan(plan):
             valid.add("research-wiki/")
         if step["output"] not in valid or not step["skills"] or not step["goal"]:
             raise ValueError(f"Invalid project step {name}")
+        prompts = step.get("prompts", {})
+        if not isinstance(prompts, dict) or any(
+            k not in forge_prompts.PROMPTS or not isinstance(v, str) or not v.strip()
+            for k, v in prompts.items()
+        ):
+            raise ValueError(f"Invalid prompts in {name}")
         for skill in step["skills"]:
             if not skill["id"] or not skill["entrypoint"]:
                 raise ValueError("Missing skill ID or entrypoint")

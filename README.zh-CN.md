@@ -1,6 +1,6 @@
 # AutoResearch Forge
 
-**v3.1.0 · 按研究问题挑选技能，把不同插件的技能组合在同一步。**
+**v3.2.0 · 按研究问题挑选技能，把不同插件的技能组合在同一步。**
 
 [English](README.md) · [科研工作流](#科研工作流) · [构建和安装](#构建和安装) · [试用项目](#试用一个研究项目) · [更新记录](CHANGELOG.md) · [引用 Forge](CITATION.cff) · [BibTeX](references.bib) · [作者与改动声明](NOTICE.md) · [许可说明](LICENSE.md)
 
@@ -27,7 +27,10 @@ flowchart TD
     Q["研究问题"] --> P["按问题推荐组合<br/>可调整技能和顺序"]
     K["技能目录<br/>按能力、来源筛选"] --> P
     P --> F["forge-plan.json<br/>技能与交接文件"]
-    F --> I["Orchestra + EvoSkills<br/>发散问题与竞争解释"]
+    F --> G["设定研究目标<br/>重述问题并明确判别标准"]
+    G --> I["Orchestra + EvoSkills<br/>发散问题与竞争解释"]
+    G -.-> J["可选 Arena<br/>独立构思与盲评"]
+    J -.-> I
     I --> M["Idea Spark + ARIS<br/>固定候选版本并推导机制"]
     M --> A["架构与优化器<br/>推导机制与训练对照"]
     F --> B["理论研究<br/>推导、证明与复核"]
@@ -38,7 +41,9 @@ flowchart TD
     E --> R["ARIS 审计与 Orchestra 跨实验归纳"]
     R --> W["Research Wiki<br/>更新下一轮预测"]
     B --> W
-    W -.-> I
+    W -.-> G
+    W -.-> H["不同改动反复失效<br/>重新检查共同前提"]
+    H -.-> G
     classDef default fill:#E5F2FF,stroke:#339CFF,color:#155892,stroke-width:1px,rx:14px,ry:14px,font-size:13px
 ```
 
@@ -80,6 +85,21 @@ flowchart TD
 ```
 
 </details>
+
+### 从科研目标出发
+
+假设两次优化器改动都只在训练早期领先。先明确希望哪项收益持续到什么时候，以及哪些精度或成本不能牺牲。再问，如果把每步更新幅度配平，优势还会持续吗？这样就能区分更新方向带来的收益和步长暂时合适这两种解释。
+
+Forge 在相关步骤中按需加入短提示。`wish` 定义目标，`reframe` 让问题脱离预设解法，`sharpen` 明确哪条观测能区分解释。实现时，`ponytail` 让改动集中在待验证的机制上，保留科学对照。两种不同改动在同一范围内未能兑现同一预测时，`step` 可提示 `attack-premise`，重新检查共同前提。这些 [Forge 提示](docs/discovery.md)沿用已有步骤，无需额外安装插件。
+
+```bash
+python3 forge.py plan --question "只重构研究问题，为什么优化器的优势随训练消失？"
+python3 forge.py plan --question "用 AdamW 训练新架构" --prompt directions=wish,sharpen
+python3 forge.py prompts
+python3 forge.py audit-prompts
+```
+
+用 `--prompt directions=none` 可以清空该步的提示列表。需要独立构思时，可以用 [Arena 分发独立任务书并盲评](docs/discovery.md#independent-drafts)，也可以对同一问题比较三种提示。[离线消融](evals/offline.json)只衡量任务范围识别和重复失败提醒，科研原创性仍需用实际方案检验。
 
 ### 用一个问题串起多次会话
 
@@ -169,7 +189,7 @@ python3 forge.py doctor ../architecture-study --stage design
 - 原生技能须在相应应用的授权会话或实验阶段使用。目录中的宿主入口仅标明访问方式。Forge 不会为某个内部技能启动整个实验，也不会自动同步私人历史。若缺少可选运行环境，可按下方说明安装，或用 `--use evidence=aris:research-lit` 调整此例。
 - 在 `../architecture-study` 启动 `codex` 后，可以请它“按照 forge-plan.json，只做 design，给出配平训练预算和区分机制的消融，不启动训练”。项目默认通过 `.gitignore` 忽略全部内容，分享前请检查实际文件。
 
-**旧项目迁移**。`status` 支持 v2 和 v3.0。`replan PROJECT --workflow auto` 会重新选择默认组合，并备份未修改的 v2 或 v3.0 指引。v3.0 的自定义指引保留原样。无计划且有自定义指引的旧项目需手动合并。新项目会写入 ARIS 只读角色文件。
+**旧项目迁移**。`status` 支持 v2、v3.0 和 v3.1。核对自选技能后，用 `replan PROJECT --workflow auto` 采用新版默认组合并备份未修改的旧版指引。v3 的自定义指引保留原样。无计划且有自定义指引的旧项目需手动合并。新项目会写入 ARIS 只读角色文件。
 
 ## 额外运行环境
 

@@ -253,6 +253,90 @@ class EvidenceTests(unittest.TestCase):
                 self.lesson(source)
         self.assertFalse(self.ledger.exists())
 
+    def miss(
+        self, name, fix, scope="same test", prediction="expected effect", premise="P"
+    ):
+        return self.cli(
+            "learn",
+            "--source",
+            name,
+            "--reason",
+            "failed-prediction",
+            "--scope",
+            scope,
+            "--before",
+            prediction,
+            "--after",
+            "alternative",
+            "--premise",
+            premise,
+            "--fix",
+            fix,
+        ).split()[0]
+
+    def test_two_misses_revisit_a_shared_premise_only(self):
+        self.write("a.md", "first observation")
+        self.write("b.md", "second observation")
+        self.write("copy.md", "first observation")
+        self.write("other.md", "same fix repeated")
+        first = self.miss("a.md", "larger")
+        self.miss("copy.md", "smaller")
+        self.miss("other.md", "LARGER")
+        self.miss("b.md", "smaller", scope="different test")
+        self.miss("b.md", "smaller", prediction="other effect")
+        self.miss("b.md", "smaller", premise="Q")
+        self.assertNotIn("attack-premise", bridge.step_context(self.root, "proposal"))
+        second = self.miss("b.md", "smaller")
+        self.assertNotIn("attack-premise", bridge.step_context(self.root, "results"))
+        for stage in ("directions", "evidence", "proposal", "decision"):
+            info = bridge.step_context(self.root, stage)
+            self.assertIn("attack-premise", info)
+            self.assertIn(first, info)
+            self.assertIn(second, info)
+        self.write("b.md", "changed")
+        self.write("copy.md", "changed copy")
+        self.assertNotIn("attack-premise", bridge.step_context(self.root, "directions"))
+        self.write("b.md", "second observation")
+        self.write("forge-plan.json", {"workflow": "theory"})
+        self.assertNotIn("attack-premise", bridge.step_context(self.root, "directions"))
+
+    def test_weak_or_duplicate_evidence_does_not_count_as_a_second_failure(self):
+        study = dict(study_id="x", synthetic=False, status="complete")
+        self.write("one.json", study)
+        self.miss("one.json", "one")
+        for i, extra in enumerate(
+            (
+                dict(status="undertrained"),
+                dict(status="incomplete"),
+                dict(status="unmatched"),
+                dict(synthetic=True),
+                dict(study_id="x", more="duplicate"),
+                dict(
+                    comparisons=[
+                        {"tune": 1, "step": 1, "candidate_minus_baseline": 1},
+                        {"tune": 1, "step": 2, "candidate_minus_baseline": -1},
+                    ]
+                ),
+            )
+        ):
+            key = f"two-{i}.json"
+            self.write(key, {**study, "study_id": str(i), **extra})
+            self.miss(key, "two")
+            self.assertNotIn(
+                "attack-premise", bridge.step_context(self.root, "decision")
+            )
+        self.write("two.json", {**study, "study_id": "y"})
+        self.miss("two.json", "two")
+        self.assertIn("attack-premise", bridge.step_context(self.root, "decision"))
+        self.write("question.md", "new question")
+        self.assertNotIn("attack-premise", bridge.step_context(self.root, "decision"))
+
+    def test_failed_prediction_requires_a_premise_and_fix(self):
+        self.write("a.md", "observation")
+        for args in [("", "P"), ("patch", " ")]:
+            with self.assertRaisesRegex(ValueError, "--premise"):
+                self.miss("a.md", args[0], premise=args[1])
+
     def test_legacy_receipt_lessons_require_rebinding(self):
         source = self.write(
             "receipt.json", {"study_id": "x", "index": 0, "status": "finished"}

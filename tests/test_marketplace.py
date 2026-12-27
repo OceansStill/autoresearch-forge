@@ -52,7 +52,7 @@ class MarketplaceTests(unittest.TestCase):
             adapter = read_json(directory / "plugin.json")
             codex = read_json(directory / ".codex-plugin/plugin.json")
             self.assertEqual(codex["name"], name)
-            self.assertEqual(codex["version"], "3.1.0")
+            self.assertEqual(codex["version"], "3.2.0")
             self.assertEqual(
                 codex["license"],
                 PINS[build.COLLECTIONS.get(name, "agsci" if name == V3 else name)][

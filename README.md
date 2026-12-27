@@ -1,6 +1,6 @@
 # AutoResearch Forge
 
-**v3.1.0 · Choose skills for a research question and combine them across plugins in the same step.**
+**v3.2.0 · Choose skills for a research question and combine them across plugins in the same step.**
 
 [中文说明](README.zh-CN.md) · [Research workflow](#research-workflow) · [Install](#build-and-install) · [Try a project](#try-a-project) · [Changes](CHANGELOG.md) · [Cite Forge](CITATION.cff) · [BibTeX](references.bib) · [Credits](NOTICE.md) · [Licensing](LICENSE.md)
 
@@ -27,7 +27,10 @@ flowchart TD
     Q["Research question"] --> P["Match a template<br/>or choose skills"]
     K["Catalog<br/>Capability and host"] --> P
     P --> F["forge-plan.json<br/>Skills and handoffs"]
-    F --> I["Orchestra + EvoSkills<br/>Explore competing explanations"]
+    F --> G["Set a target<br/>Reframe and sharpen the question"]
+    G --> I["Orchestra + EvoSkills<br/>Explore competing explanations"]
+    G -.-> J["Optional Arena<br/>Independent drafts and blind review"]
+    J -.-> I
     I --> M["Idea Spark + ARIS<br/>Version and derive the mechanism"]
     M --> A["Model or optimizer<br/>Derive and design<br/>matched runs"]
     F --> B["Theory<br/>Prove and check"]
@@ -38,7 +41,9 @@ flowchart TD
     E --> R["ARIS audit and Orchestra synthesis"]
     R --> W["Research Wiki<br/>Update predictions"]
     B --> W
-    W -.-> I
+    W -.-> G
+    W -.-> H["Repeated misses<br/>Check the shared premise"]
+    H -.-> G
     classDef default fill:#E5F2FF,stroke:#339CFF,color:#155892,stroke-width:1px,rx:14px,ry:14px,font-size:13px
 ```
 
@@ -80,6 +85,21 @@ flowchart TD
 ```
 
 </details>
+
+### Start with the question
+
+Suppose two changes to an optimizer both help early and fade later. Which observation would separate a better update direction from a temporarily favorable step size? State the lasting gain worth pursuing and the accuracy or cost that must hold. Make the time of the comparison explicit before choosing an intervention.
+
+Forge adds short prompts to relevant steps. Use `wish` to define the target, `reframe` to challenge a proposed fix and `sharpen` to identify a decisive observation. `ponytail` limits implementation changes while keeping scientific controls. Two documented misses can surface `attack-premise` in `step`. These [Forge instructions](docs/discovery.md) add no stages or plugin dependencies.
+
+```bash
+python3 forge.py plan --question "Only reframe the research question about this optimizer"
+python3 forge.py plan --question "A new architecture with AdamW" --prompt directions=wish,sharpen
+python3 forge.py prompts
+python3 forge.py audit-prompts
+```
+
+Use `--prompt directions=none` to clear that step's prompt list. For separate drafts, use the optional [Arena and blind prompt comparison](docs/discovery.md#independent-drafts). The [offline checks](evals/offline.json) measure scope selection and failure alerts. Scientific originality still requires assessment of actual proposals.
 
 ### Following one question across sessions
 
@@ -169,7 +189,7 @@ python3 forge.py doctor ../architecture-study --stage design
 - Native skills belong to an authorized application session or campaign phase. The entrypoint identifies the host. Forge never launches a campaign to access an internal skill or synchronizes private histories. If the optional runtime is missing, follow the setup below or use `--use evidence=aris:research-lit` in this example.
 - Start `codex` in `../architecture-study` and try “Follow forge-plan.json for design only. Match training budgets and propose an ablation that distinguishes mechanisms. Stop before training.” The project ignores all files in Git by default. Review the actual contents before sharing.
 
-**Migrating an existing project.** `status` reads v2 and v3.0 projects. `replan PROJECT --workflow auto` adopts current defaults and backs up an unchanged v2 or v3.0 guide. Custom v3.0 instructions remain in place. Projects with a custom guide and no plan require a manual merge. New projects include the read-only ARIS fanout role.
+**Migrating an existing project.** `status` reads v2, v3.0 and v3.1 projects. `replan PROJECT --workflow auto` adopts current defaults and backs up the original stock guide. Review local skill selections first. Custom v3 guides remain in place. Projects with a custom guide and no plan require a manual merge. New projects include the read-only ARIS fanout role.
 
 ## Runtime setup
 

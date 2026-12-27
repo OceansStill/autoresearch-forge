@@ -10,10 +10,9 @@ def step(goal, *skills):
 
 def discovery(goal, technique="creative-thinking-for-research"):
     return step(
-        goal + " Map gaps in the evidence to insights from other fields. Keep distinct "
-        "explanations with different predictions visible before choosing a direction. "
-        "For ideation only, stop at the questions and label unverified leads. "
-        "Use existing evidence for offline work. Never start a native session for this step.",
+        goal
+        + " Look beyond the current field for an explanation of a gap in the evidence. "
+        "Explore before ranking. For ideation alone stop at unverified leads.",
         f"orchestra-ai-research:{technique}",
         "evoskills:research-ideation",
     )
@@ -229,7 +228,7 @@ RECIPES = {
             "evoskills:experiment-craft",
         ),
         "proposal": step(
-            "Propose the smallest change that addresses the bottleneck and predict an unaffected case.",
+            "Address the cause of the bottleneck and predict an unaffected case. Reconsider assumptions shared by failed fixes.",
             "aris:research-refine",
         ),
         "novelty": novelty(
@@ -335,6 +334,30 @@ _DIRECTIONS_ONLY = re.compile(
     r"(?:灵感|选题|找问题|探索方向|提出问题|研究方向|研究问题|构思方向|科学问题)|"
     r"\b(?:(?:just|only) brainstorm|(?:brainstorming|ideas|ideation|discovery|research questions) only)\b"
 )
+_FRAMING = (
+    (
+        "wish",
+        re.compile(
+            r"(?:只|仅)(?:做|要|需|帮我|给我)?(?:许愿|(?:明确|构造|设定|构建|定义|澄清)(?:一下)?(?:科研|研究)?目标)|"
+            r"\b(?:(?:just|only) (?:wish|(?:define|clarify|set) (?:the |a |an )?(?:research )?(?:goal|objective)s?)|"
+            r"(?:wish|goal setting) only)\b"
+        ),
+    ),
+    (
+        "reframe",
+        re.compile(
+            r"(?:只|仅)(?:做|要|需|帮我)?(?:重述|重构|重新表述|澄清|细化|明确|聚焦|提炼)(?:一下)?(?:研究|科学)?问题|"
+            r"\b(?:(?:just|only) (?:reframe|sharpen|clarify the question)|(?:reframe|reframing|sharpen) only)\b"
+        ),
+    ),
+)
+
+
+def framing_request(question):
+    active = _active_text(question)[1]
+    return next((key for key, pattern in _FRAMING if pattern.search(active)), None)
+
+
 _DERIVE_ONLY = re.compile(
     r"(?:只|仅)(?:要|需|做)?(?:数学|公式)?推导|"
     r"\b(?:(?:just|only) derive|(?:formula|derivation) only)\b"
@@ -347,13 +370,17 @@ _DESIGN_ONLY = re.compile(
 )
 
 
-def infer_intent(question: str):
-    """Return a workflow hint, matched terms, alternatives and a requested limit."""
+def _active_text(question):
     text = re.sub(r"[\s_-]+", " ", unicodedata.normalize("NFKC", question).casefold())
     text = re.sub(r"(?:不仅|不只|不光|不单)是?|\bnot only\b", " ", text)
     text = re.sub(r"(?:只|仅)(?:想要?|需要|希望|打算)", "仅", text)
     text = re.sub(r"\b(only|just) (?:need|want)(?: to)? ", r"\1 ", text)
-    active = _NEGATION.sub(" ", text)
+    return text, _NEGATION.sub(" ", text)
+
+
+def infer_intent(question: str):
+    """Return a workflow hint, matched terms, alternatives and a requested limit."""
+    text, active = _active_text(question)
 
     def matches(term):
         if term.isascii():
@@ -378,7 +405,7 @@ def infer_intent(question: str):
             workflow = focus[0]
 
     limit = None
-    if _DIRECTIONS_ONLY.search(active):
+    if _DIRECTIONS_ONLY.search(active) or framing_request(question):
         limit = "directions"
     elif _DERIVE_ONLY.search(active):
         limit = "proposal"

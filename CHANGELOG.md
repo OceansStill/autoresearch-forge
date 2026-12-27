@@ -1,5 +1,12 @@
 # AutoResearch Forge changes
 
+## 3.2.0
+
+- Define the goal independently of the proposed fix. Scope English and Chinese requests for goals or reframing to one step. Select or clear individual [Forge prompts](docs/discovery.md) without changing the five plugins or adding review stages.
+- Link distinct missed predictions to a shared premise. Exclude stale, repeated and inconclusive evidence from the automatic suggestion. Preserve learning horizons and scientific controls.
+- Prepare local Arena packets for independent drafts or a three-way prompt ablation. Compare anonymous responses before revealing their origin. A tie or no selection is valid.
+- Shorten the default project guide, inspect repeated Markdown with `audit-prompts` and reproduce the [offline checks](evals/offline.json) with `python3 -m evals.ablate`. Explicit replanning preserves earlier notes and backs up unchanged v3.1 guides.
+
 ## 3.1.0
 
 - Match the research object separately from background optimizers, negation and requested stopping points. Keep structural design, diagnosis and proof requests distinct. Flag inherited notes after scope changes.

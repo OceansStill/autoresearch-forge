@@ -6,8 +6,17 @@ import hashlib
 import json
 from pathlib import Path
 
+from forge_prompts import PROMPTS
+
 LEDGER = Path("research-wiki/forge")
-REASONS = ("observation", "undertrained", "implementation", "inconclusive", "strategy")
+REASONS = (
+    "observation",
+    "undertrained",
+    "implementation",
+    "inconclusive",
+    "strategy",
+    "failed-prediction",
+)
 CANDIDATES = {
     "phase2_generate/phase2_generate_output.json",
     "phase2_coherence/refined_candidate.json",
@@ -289,6 +298,14 @@ def _learn(args, src):
         change[key] = text
     if change["before"] == change["after"]:
         raise ValueError("Describe what changed in the next prediction or control")
+    if args.reason == "failed-prediction":
+        for key in ("premise", "fix"):
+            value = " ".join((getattr(args, key) or "").split())
+            if not value:
+                raise ValueError("A failed prediction needs both --premise and --fix")
+            change[key] = value
+    elif args.premise or args.fix:
+        raise ValueError("Use --premise and --fix with --reason failed-prediction")
     limits = set()
     if args.reason in ("undertrained", "implementation", "inconclusive"):
         limits.add(args.reason)
@@ -307,6 +324,12 @@ def _learn(args, src):
             data = src.read(key)
             if data.get("synthetic") is True:
                 limits.add("synthetic")
+            if (
+                args.reason == "failed-prediction"
+                and "status" in data
+                and data["status"] != "complete"
+            ):
+                limits.add("unconfirmed")
             if training and "study_id" not in data:
                 raise ValueError("Expected a Forge study report")
             if "study_id" in data or data.get("backend") == "agsci":
@@ -359,7 +382,11 @@ def _current(root, event):
     if event["kind"] == "learn" and any("backend" not in run for run in event["runs"]):
         # Old lessons could promote a synthetic trial receipt. Rebind the report.
         return False
-    if event["kind"] in {"spark", "review"} or event.get("runs"):
+    if (
+        event["kind"] in {"spark", "review"}
+        or event.get("runs")
+        or event.get("premise")
+    ):
         plan = _read(_inside(root, "forge-plan.json"))
         if event["workflow"] != plan["workflow"]:
             return False
@@ -457,11 +484,45 @@ def _export(root, args):
     print(f"Recorded {marker} in {args.store}-memory.md")
 
 
+def premise_context(root, records):
+    """Find a pair of scoped misses. Different file names alone are insufficient."""
+    groups = {}
+    latest = ""
+    for event in records:
+        if event["kind"] != "learn" or event["status"] != "failed-prediction":
+            continue
+        # Local validation can question a premise at that horizon only.
+        if set(event["limits"]) - {"validation_only", "final_evaluation=unmeasured"}:
+            continue
+        if not _current(root, event):
+            continue
+        group = (event["scope"], event["premise"], event["before"])
+        sources = {event["files"][key] for key in event["sources"]}
+        studies = {run["id"] for run in event["runs"]}
+        fix = event["fix"].casefold()
+        seen_files, seen_runs, fixes = groups.setdefault(group, (set(), set(), {}))
+        # A re-labelled copy cannot make an old observation a different intervention.
+        if not sources.isdisjoint(seen_files) or not studies.isdisjoint(seen_runs):
+            continue
+        seen_files.update(sources)
+        seen_runs.update(studies)
+        fixes.setdefault(fix, event["id"])
+        if len(fixes) > 1:
+            other = next(ref for key, ref in fixes.items() if key != fix)
+            refs = f"{LEDGER}/{event['id']}.json + {LEDGER}/{other}.json"
+            latest = f"attack-premise · {refs}\n" + PROMPTS["attack-premise"]
+    return latest
+
+
 def step_context(project, stage):
     """Expose references only. Scientific judgments remain with the requested step."""
     root = Path(project).resolve()
     records = _events(root)
     lines = []
+    if stage in {"directions", "evidence", "proposal", "decision"}:
+        cue = premise_context(root, records)
+        if cue:
+            lines.append(cue)
     for kind, use in (
         ("spark", {"proposal", "novelty", "design", "decision"}),
         ("review", {"decision", "memory", "writing"}),
@@ -575,6 +636,12 @@ def register(commands):
             for key in ("scope", "before", "after"):
                 cmd.add_argument("--" + key, required=True)
             cmd.add_argument("--reason", choices=REASONS, default="observation")
+            cmd.add_argument(
+                "--premise", help="Shared assumption behind a failed prediction"
+            )
+            cmd.add_argument(
+                "--fix", help="Distinct change tested against that prediction"
+            )
         elif name == "export":
             cmd.add_argument("id")
             cmd.add_argument("--memory-dir", type=Path, required=True)

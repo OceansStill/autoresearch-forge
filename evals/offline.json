@@ -1,0 +1,58 @@
+{
+  "version": "3.2.0",
+  "guide_bytes": 2838,
+  "scope": {
+    "total": 16,
+    "enabled": {
+      "correct": 16,
+      "missed": []
+    },
+    "disabled": {
+      "correct": 8,
+      "missed": [
+        "只许愿，模型如何摆脱固定深度？",
+        "只设定研究目标，考虑新优化器",
+        "仅澄清科学问题，先不要训练",
+        "我只想重构研究问题，考虑新架构",
+        "Goal setting only for an optimizer",
+        "Only define the research objective for a model",
+        "Just reframe the question about a theorem",
+        "Sharpen only. When does this change the mechanism?"
+      ]
+    }
+  },
+  "premise": {
+    "total": 14,
+    "positives": 2,
+    "off": {
+      "hits": 0,
+      "false_alarms": [],
+      "misses": [
+        "matched",
+        "matched reports"
+      ]
+    },
+    "count_only": {
+      "hits": 2,
+      "false_alarms": [
+        "duplicate contents",
+        "repeated intervention",
+        "changed question",
+        "edited evidence",
+        "other endpoint",
+        "other assumption",
+        "other prediction",
+        "same study",
+        "short training",
+        "test receipt"
+      ],
+      "misses": []
+    },
+    "scoped": {
+      "hits": 2,
+      "false_alarms": [],
+      "misses": []
+    }
+  },
+  "measures": "Synthetic software fixtures only. No model generation or scientific outcomes."
+}

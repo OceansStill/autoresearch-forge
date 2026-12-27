@@ -15,6 +15,8 @@ from forge_availability import inspect_skills
 from forge_checks import check_context, note_is_stale, snapshot_notes
 import forge_training
 import forge_evidence
+import forge_prompts
+import forge_arena
 from forge_plan import STAGES, WORKFLOWS, binding, compose, validate_plan
 from forge_recipes import RECIPES
 from forge_registry import CAPABILITIES
@@ -23,6 +25,7 @@ PLAN = "forge-plan.json"
 GUIDE = ROOT / "WORKFLOW.md"
 V2_GUIDE = "eee49d10f4a71bdd5e2c4a672f5b8eef5d44dc0d337095c84e7be430fcec2cec"
 V30_GUIDE = "999227391177a52d4a8cf7abd055d3e7d7ed3ed6f11f6308cdbb8fa9c824b2bc"
+V31_GUIDE = "3dde4bc6cfa864282f128b8b3a33b62743d6c01a5ff2026da8cdd189e25e737b"
 
 
 def dump(data):
@@ -77,6 +80,8 @@ def show_plan(plan):
     for step in plan["steps"]:
         print(f"{step['stage']} → {step['output']}")
         print("  " + step["goal"])
+        if step.get("prompts"):
+            print("  Forge prompts · " + ", ".join(step["prompts"]))
         for skill in step["skills"]:
             print("  • " + skill_label(skill))
 
@@ -100,6 +105,8 @@ def show_step(project, plan, name, as_json):
         print(dump(record), end="")
         return
     print(f"Follow AGENTS.md for the {name} step only. {step['goal']}")
+    for key, text in step.get("prompts", {}).items():
+        print(f"{key} · {text}")
     print("Consult available inputs · " + ", ".join(step["inputs"]))
     if stale:
         print("Changed scope · recheck before reuse · " + ", ".join(stale))
@@ -191,9 +198,14 @@ def replan(project, plan, previous, marketplace):
             raise ValueError(
                 "Preserving custom AGENTS.md. Use a new project or merge the Forge guide manually."
             )
-        if stock in (V2_GUIDE, V30_GUIDE):
+        backups = {
+            V2_GUIDE: "AGENTS.v2.md",
+            V30_GUIDE: "AGENTS.v3.0.md",
+            V31_GUIDE: "AGENTS.v3.1.md",
+        }
+        if stock in backups:
             add_role(project, marketplace)
-            name = "AGENTS.v2.md" if stock == V2_GUIDE else "AGENTS.v3.0.md"
+            name = backups[stock]
             with (project / name).open("xb") as backup:
                 backup.write(guide.read_bytes())
             (work / "AGENTS.md").write_bytes(GUIDE.read_bytes())
@@ -264,6 +276,8 @@ def arguments():
     commands = parser.add_subparsers(dest="command", required=True)
     forge_training.register(commands)
     forge_evidence.register(commands)
+    forge_prompts.register(commands)
+    forge_arena.register(commands)
     commands.add_parser("workflows", help="List built-in plans and stage names")
     catalog = commands.add_parser("skills", help="Search skill IDs and descriptions")
     catalog.add_argument("search", nargs="?", default="")
@@ -332,6 +346,13 @@ def arguments():
             default=[],
             help="Append to an existing selection",
         )
+        cmd.add_argument(
+            "--prompt",
+            metavar="STAGE=NAME[,NAME]",
+            action="append",
+            default=[],
+            help="Set Forge prompts for one step. Use none to clear.",
+        )
         cmd.add_argument("--skip", choices=STAGES, action="append", default=[])
         cmd.add_argument("--through", choices=STAGES, help="End with this step")
     return parser.parse_args()
@@ -382,6 +403,7 @@ def main():
         workflow=args.workflow,
         use=args.use,
         add=args.add,
+        prompt=args.prompt,
         skip=args.skip,
         through=args.through,
         previous=previous,

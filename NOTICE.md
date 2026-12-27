@@ -36,6 +36,12 @@ The [ResearchStudio-Idea component](https://github.com/microsoft/ResearchStudio/
 
 Forge adapts the paths for Idea-Spark, Paper-Search, Scoop-Check and the Idea-Quality evaluator. It includes per-skill dependency files, selects a dedicated interpreter for Paper Search and Idea Spark when present, and disables implicit searches for `.env` files in ancestor directories in the adapted Python helpers. Explicit process environment settings remain available. ResearchStudio-Reel is outside the scope of this integration.
 
+## Workflow design credits
+
+Forge draws on Wishful Research for setting ambitious, measurable goals. [Lauren Tan (poteto)'s pstack](https://github.com/cursor/plugins/tree/3f7f415a493a0d5d42c8a178469f0146e8e7f6a1/pstack) inspired the Reframe, Sharpen, Attack the Premise, No Prose and Arena adaptations. [DietrichGebert's Ponytail](https://github.com/DietrichGebert/ponytail/tree/v5.3.3) inspired the emphasis on small, complete implementation changes.
+
+The short instructions, evidence matching, packet format and evaluation code are original Forge work. Forge distributes no files from these design references and requires no additional plugins. The five framework integrations above keep their own attribution.
+
 ## Distribution boundary
 
 The source repository contains the adapters, plugin metadata, local builder, optional workflow tools, tests, attribution and license texts. Building downloads selected files from fixed upstream commits. Installing the optional runtimes obtains separate upstream code, Python packages and web assets. Each retains its own terms. The components are independently usable. No improvement in research outcomes is claimed.
