@@ -2,7 +2,7 @@
 
 import unittest
 
-from forge_recipes import RECIPES, select_recipe
+from forge_recipes import RECIPES, plan_request, select_recipe
 
 
 class RecipeTests(unittest.TestCase):
@@ -85,6 +85,59 @@ class RecipeTests(unittest.TestCase):
                 recipe, hits = select_recipe(question)
                 self.assertEqual(recipe, expected)
                 self.assertTrue(hits)
+
+    def test_request_object_and_endpoint_override_related_terms(self):
+        for text, target, end in (
+            (
+                "根据因果干预的结果，设计一个新架构，只做实验设计。",
+                "architecture",
+                "design",
+            ),
+            (
+                "From results of causal interventions, propose a new architecture.",
+                "architecture",
+                None,
+            ),
+            ("为优化器构造新的动量状态更新规则，只做方案。", "optimizer", "design"),
+            (
+                "解释已有模型中隐状态更新为何引发退化，只写提案。",
+                "mechanism",
+                "proposal",
+            ),
+            (
+                "Explain why hidden-state updates degrade an existing model. Proposal only.",
+                "mechanism",
+                "proposal",
+            ),
+            (
+                "Explain the issue and design a new hidden-state update.",
+                "architecture",
+                None,
+            ),
+            (
+                "给我几个循环模型架构方向就行，到选题为止。",
+                "architecture",
+                "directions",
+            ),
+            ("只写新优化器的实验设计。", "optimizer", "design"),
+            ("设计一个新优化器的实验，先停在设计阶段。", "optimizer", "design"),
+            (
+                "Derive the parameter update rule for a new optimizer and stop after the derivation.",
+                "optimizer",
+                "proposal",
+            ),
+            (
+                "Design a momentum state update and stop after the experimental design.",
+                "optimizer",
+                "design",
+            ),
+        ):
+            with self.subTest(text=text):
+                req = plan_request(text)
+                self.assertEqual((req.workflow, req.limit), (target, end))
+        self.assertTrue(
+            plan_request("给新架构写实验设计，免去查新这一步，不运行实验。").no_novelty
+        )
 
     def test_normalization_and_fallback(self):
         self.assertEqual(

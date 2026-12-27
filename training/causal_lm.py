@@ -28,6 +28,9 @@ def configure():
         )
     parser.add_argument("--kind", choices=["architecture", "optimizer"])
     parser.add_argument(
+        "--candidate", help="Bind the configured study to this candidate card"
+    )
+    parser.add_argument(
         "--synthetic", action="store_true", help="Label synthetic test data"
     )
     parser.add_argument("--device", choices=["cpu", "cuda"], default="cpu")
@@ -106,6 +109,16 @@ def configure():
         "compute_unit": "forward linear-layer MACs during training",
         "compute_tolerance": 0,
     }
+    if args.candidate is not None:
+        from forge_evidence import candidate_record
+
+        try:
+            study.update(
+                track=args.candidate,
+                candidate_record=candidate_record(project, args.candidate),
+            )
+        except ValueError as error:
+            parser.error(str(error))
     folder.mkdir()
     (folder / "trainer.py").write_bytes(Path(__file__).read_bytes())
     (folder / "study.json").write_text(json.dumps(study, indent=2) + "\n")

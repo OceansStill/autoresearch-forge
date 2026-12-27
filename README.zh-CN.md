@@ -1,10 +1,12 @@
 # AutoResearch Forge
 
-**v3.5.0 · 按研究问题挑选技能，把不同插件的技能组合在同一步。**
+**v3.6.0 · 按研究问题挑选技能，把不同插件的技能组合在同一步。**
 
 [English](README.md) · [Idea Spark](#idea-spark) · [Forge Atlas](#forge-atlas) · [工作流设计来源](#工作流设计来源) · [科研工作流](#科研工作流) · [构建和安装](#构建和安装) · [试用项目](#试用一个研究项目) · [更新记录](CHANGELOG.md) · [引用 Forge](CITATION.cff) · [BibTeX](references.bib) · [作者与改动声明](NOTICE.md) · [许可说明](LICENSE.md)
 
 假设一个新优化器在训练初期领先，随后却落后了。是更新规则本身有优势，还是学习率恰好适合最初几步？可以让 Codex 提出竞争解释，查找最接近的论文，设计能区分两种解释的实验，并把证据保留给下次研究。
+
+**v3.6 更新**　从[两个现象推导一个可区分的问题](docs/spark.md#change-direction-with-evidence)，把一条有适用范围的历史经验带入下一轮独立构思。[双方案盲评](docs/discovery.md#paired-review-across-problems)可跨问题汇总。训练前可以[绑定候选](docs/evidence.md)，也可以[检查原生搜索和终评](docs/training.md#keep-a-native-agentic-scientist-campaign-together)。已有项目可以沿用原计划。
 
 ## 技能来源
 
@@ -37,30 +39,21 @@ Forge 还从以下三个来源借鉴适合科研的做法，写成内置提示�
 
 ```mermaid
 flowchart TD
-    Q["研究问题"] --> P["按问题推荐组合<br/>可调整技能和顺序"]
-    K["技能目录<br/>按能力、来源筛选"] --> P
-    P --> F["forge-plan.json<br/>技能与交接文件"]
-    F --> G["设定研究目标<br/>重述问题并明确判别标准"]
-    F --> X["机制研究<br/>LLM Phenomena Atlas"]
-    X --> I
-    G --> I["Orchestra + EvoSkills<br/>发散问题与竞争解释"]
-    G -.-> J["可选 Arena<br/>独立构思与盲评"]
-    I --> V["固定科学问题<br/>明确如何区分竞争解释"]
-    J -.-> V
-    V --> M["原创方法<br/>Idea Spark 独立构思与 ARIS 推导"]
-    M --> A["架构与优化器<br/>推导机制与训练对照"]
-    F --> B["理论研究<br/>推导、证明与复核"]
-    F --> C["实验搜索<br/>任务、预算与评测"]
-    A --> D["交付设计"]
-    C --> D
-    D -->|已授权执行| E["实验记录与证据审查"]
-    E --> R["ARIS 审计与 Orchestra 跨实验归纳"]
-    R --> W["Research Wiki<br/>更新下一轮预测"]
-    B --> W
-    W -.-> G
-    W -.-> V
-    W -.-> H["不同改动反复失效<br/>重新检查共同前提"]
-    H -.-> G
+    Q["科学目标与研究范围<br/>按步骤选择技能"] --> D["提出有价值的新问题<br/>Orchestra 与 EvoSkills"]
+    P["Atlas 观测与原始文献"] --> D
+    D --> H["区分竞争解释<br/>固定问题和判别性观测"]
+    H --> M["独立构思与数学推导<br/>Idea Spark 与 ARIS"]
+    M -.-> B["可选 Arena 盲评<br/>新操作、预测与对照"]
+    B -.-> N
+    M --> N["查新与候选实验设计"]
+    N -->|授权后| T["按候选配平训练<br/>跟踪预期学习窗口"]
+    N -->|授权后| C["Scientist v3 原生搜索<br/>冻结方案与隔离终评"]
+    T --> R["ARIS 审查与跨实验比较<br/>分开判断完整性、验收和主张"]
+    C --> R
+    R --> W["Research Wiki<br/>记录证据范围与预测修订"]
+    W -.->|训练不足，重看窗口| N
+    W -.->|相同条件下反复落空，重审前提| D
+    W -.->|新证据区分了旧解释| H
     classDef default fill:#E5F2FF,stroke:#339CFF,color:#155892,stroke-width:1px,rx:14px,ry:14px,font-size:13px
 ```
 
@@ -172,6 +165,20 @@ python3 forge.py atlas browse atlas.html
 
 只有 `atlas fetch` 下载公开数据。搜索和导出都在本地完成，无需向量数据库。新建的架构、优化器和通用项目在识别到语言模型问题后，也会选用现象检索与关联分析。详见[固定数据版本、保存参考笔记与转入方法研究](docs/atlas.md)。Forge 不会自动向公共图谱写入内容。
 
+### 从观测回到设计
+
+例如，隐状态重新接近早先的位置时，模型是否更容易改错原本正确的答案？先把这两个现象放在同一批样本上，检查原论文的测量位置，再考虑二者能否独立变化。在完成构建和 `atlas fetch` 后运行下面的例子。
+
+```bash
+p=../trajectory-study
+python3 forge.py init "$p" --question "为循环语言模型设计新架构" --through design
+python3 forge.py step "$p" directions --atlas latent-orbits latent-overthinking
+python3 forge.py spark prepare "$p" first --atlas latent-orbits latent-overthinking \
+  --problem "在修正错误的能力不下降时，怎样减少后续计算对正确答案的破坏？"
+```
+
+这会为不同作者准备独立任务，图谱信息仅供阅读。已有实验时，`step` 会结合经验提示下一步。训练不足时先找出错过的观测窗口。相同条件下多次未兑现预测时，检查去掉共同假设后还有什么值得研究。需要考察修订后的预测时，可在新的 `spark prepare` 命令中用 `--lesson ID` 指定经验。
+
 ### 从科研目标出发
 
 假设两次优化器改动都只在训练早期领先。先明确希望哪项收益持续到什么时候，以及哪些精度或成本不能牺牲。再问，如果把每步更新幅度配平，优势还会持续吗？这样就能区分更新方向带来的收益和步长暂时合适这两种解释。
@@ -201,6 +208,7 @@ python3 forge.py evidence candidate ../state-study scale \
   --prediction "配平更新幅度后差距消失" --horizon "比较同样两个时间点"
 python3 forge.py step ../state-study proposal
 python3 forge.py step ../state-study design --candidate retain
+python3 forge.py train init ../state-study --candidate retain --learning-window 500 1000
 ```
 
 - 同一个问题可以保留多个候选。指定 `--candidate` 后，从提案到裁决的记录分开存放。先找出各个候选会给出不同预测的条件，观察到新证据后再比较。
@@ -297,7 +305,7 @@ python3 forge.py doctor ../architecture-study --stage design
 - 原生技能须在相应应用的授权会话或实验阶段使用。目录中的宿主入口仅标明访问方式。Forge 不会为某个内部技能启动整个实验，也不会自动同步私人历史。若缺少可选运行环境，可按下方说明安装，或用 `--use evidence=aris:research-lit` 调整此例。
 - 在 `../architecture-study` 启动 `codex` 后，可以请它“按照 forge-plan.json，只做 design，给出配平训练预算和区分机制的消融，不启动训练”。项目默认通过 `.gitignore` 忽略全部内容，分享前请检查实际文件。
 
-**旧项目迁移**。`status` 支持 v2、v3.0、v3.1、v3.2、v3.3 和 v3.4。核对自选技能后，用 `replan PROJECT --workflow auto` 采用新版默认组合并备份未修改的旧版指引。v3 的自定义指引保留原样。无计划且有自定义指引的旧项目需手动合并。新项目会写入 ARIS 只读角色文件。
+**旧项目迁移**。`status` 支持 v2、v3.0、v3.1、v3.2、v3.3、v3.4 和 v3.5。核对自选技能后，用 `replan PROJECT --workflow auto` 采用新版默认组合并备份未修改的旧版指引。v3 的自定义指引保留原样。无计划且有自定义指引的旧项目需手动合并。新项目会写入 ARIS 只读角色文件。
 
 ## 额外运行环境
 

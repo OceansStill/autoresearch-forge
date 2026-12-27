@@ -262,6 +262,49 @@ class ProjectAtlasTests(unittest.TestCase):
         self.assertIn("Changed evidence", step_context(self.project, "design"))
         self.assertIn("Replan", self.cli(*cmd, ok=False))
 
+    def test_contrast_transfers_to_independent_authors_only_as_local_reading(self):
+        flags = ("--atlas", "states", "readouts")
+        view = json.loads(
+            self.cli("step", self.project, "directions", *flags, "--json")
+        )["atlas"]
+        self.assertEqual(view["status"], "reading_only")
+        self.assertEqual(view["contrasts"][0]["diagnostics"], ["diagnostics.md#trace"])
+        self.assertIn("Trace one variable", view["contrasts"][0]["question"])
+        self.assertIn("One model only", view["reading"])
+        self.assertFalse((self.project / "research-wiki/atlas").exists())
+        self.cli("step", self.project, "decision", *flags, ok=False)
+        self.cli("step", self.project, "directions", "--atlas", "missing", ok=False)
+        self.cli("replan", self.project, "--workflow", "architecture")
+        run = (
+            "spark",
+            "prepare",
+            self.project,
+            "first",
+            "--problem",
+            "How can a state retain an answer?",
+            *flags,
+        )
+        self.cli(*run, "--as-of", "2020-01-01", ok=False)
+        self.cli(*run)
+        folder = self.project / "spark/first"
+        meta = json.loads((folder / "round.json").read_text())
+        self.assertEqual(meta["atlas"]["revision"], self.sha)
+        shared = (folder / "shared.md").read_text()
+        self.assertIn("Trace one variable", shared)
+        self.assertNotIn("Derive an operation", shared)
+        self.assertNotIn("Start from an invariant", shared)
+        for angle in meta["angles"]:
+            brief = (folder / angle / "brief.md").read_text()
+            self.assertIn("reading_only", brief)
+            self.assertIn("Derive an operation", brief)
+            self.assertIn("Trace one variable", brief)
+            self.assertNotIn(
+                "Trace one variable", (folder / angle / "query.txt").read_text()
+            )
+        self.assertIn(
+            "Reading only", self.cli("spark", "synthesize", self.project, "first")
+        )
+
     def test_wiki_link_cannot_redirect_export(self):
         (self.project / "research-wiki/atlas").symlink_to(
             self.repo, target_is_directory=True

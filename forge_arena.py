@@ -6,6 +6,7 @@ import re
 from secrets import SystemRandom
 from tempfile import TemporaryDirectory
 
+import forge_comparison as paired
 from forge_evidence import Sources, _inside, _read
 from forge_plan import STAGES, validate_plan
 
@@ -49,8 +50,8 @@ def _put(path, value):
             stream.write(json.dumps(value, ensure_ascii=False, indent=2) + "\n")
 
 
-def _external(src, entries):
-    if len(entries) != len(LABELS):
+def _external(src, entries, conditions):
+    if not conditions and len(entries) != len(LABELS):
         raise ValueError("External review needs three --answer NAME=PATH entries")
     paths = {}
     for entry in entries:
@@ -62,14 +63,18 @@ def _external(src, entries):
         if Path(path).as_posix() in src.files:
             raise ValueError("Use separate files for answers and shared inputs")
         paths[name] = src.add(path)
+    if conditions and set(paths) != {
+        k for k, run in conditions["arms"].items() if run["status"] == "submitted"
+    }:
+        raise ValueError("Supply one --answer for each submitted arm only")
     return paths
 
 
-def _variants(src, step, args):
-    if args.mode == "external":
-        return _external(src, args.answer)
+def _variants(src, step, args, conditions):
+    if args.mode in ("external", "paired"):
+        return _external(src, args.answer, conditions)
     if args.answer:
-        raise ValueError("--answer requires --mode external")
+        raise ValueError("--answer requires --mode external or paired")
     if args.stage not in ("directions", "evidence", "proposal"):
         raise ValueError("For briefs choose directions, evidence or proposal")
     prompt = "\n".join(step.get("prompts", {}).values())
@@ -96,13 +101,27 @@ def _prepare(root, folder, args):
     step = next((item for item in plan["steps"] if item["stage"] == args.stage), None)
     if not step:
         raise ValueError("Choose a stage in the active plan")
-    material = (root / "question.md").read_text(encoding="utf-8")
-    for name in args.source:
-        material += "\n\n## Supplied evidence\n" + (root / src.add(name)).read_text(
-            encoding="utf-8"
-        )
+    if args.conditions and args.mode != "paired":
+        raise ValueError("--conditions requires --mode paired")
+    conditions = None
+    question_hash = src.files["question.md"]
+    if args.mode in ("external", "paired"):
+        material, question_hash, cutoff = paired.shared_task(src, args.source)
+        if args.mode == "paired":
+            conditions = paired.conditions(src, args.conditions, NAME, cutoff)
+            cutoff = conditions["as_of"]
+        if cutoff:
+            material += f"\n\nEvidence through {cutoff}."
+    else:
+        material = (root / "question.md").read_text(encoding="utf-8")
+        for name in args.source:
+            material += "\n\n## Supplied evidence\n" + (root / src.add(name)).read_text(
+                encoding="utf-8"
+            )
     task = f"Requested step · {args.stage}\n\n{material}"
-    variants = _variants(src, step, args)
+    variants = _variants(src, step, args, conditions)
+    if conditions:
+        paired.check_material(src, conditions, variants.values())
     order = list(variants)
     SystemRandom().shuffle(order)
     folder.parent.mkdir(exist_ok=True)
@@ -112,11 +131,11 @@ def _prepare(root, folder, args):
         for i, key in enumerate(order, 1):
             target = stage / str(i)
             target.mkdir()
-            if args.mode == "external":
+            if args.mode in ("external", "paired"):
                 source = variants[key]
                 body = (root / source).read_bytes()
                 if not body.decode("utf-8").strip():
-                    raise ValueError("Need three nonempty answers")
+                    raise ValueError("Need nonempty answers")
                 (target / "answer.md").write_bytes(body)
                 packets.add(target / "answer.md", src.files[source])
                 continue
@@ -134,11 +153,16 @@ def _prepare(root, folder, args):
                 packets=packets.files,
                 order=order,
                 task=task,
-                submissions=variants if args.mode == "external" else {},
+                submissions=variants if args.mode in ("external", "paired") else {},
+                conditions=Path(args.conditions).as_posix() if conditions else None,
+                question_sha256=question_hash,
             ),
         )
         stage.rename(folder)
-    if args.mode == "external":
+    if len(order) < 2:
+        print(f"Recorded incomplete pair in {folder}. Include it in arena report.")
+        return
+    if args.mode in ("external", "paired"):
         print(f"Saved copies in {folder}. Run arena compare to prepare the review.")
         return
     print(
@@ -147,23 +171,30 @@ def _prepare(root, folder, args):
 
 
 def _compare(folder, meta):
+    is_pair = meta["mode"] == "paired"
+    labels = "AB" if is_pair else LABELS
+    if len(meta["order"]) != len(labels):
+        raise ValueError(
+            "Incomplete pair. Include it in arena report without a review."
+        )
     answers = Sources(folder)
     drafts = {}
-    for i in range(1, len(LABELS) + 1):
+    for i in range(1, len(labels) + 1):
         name = answers.add(f"{i}/answer.md")
-        drafts[i] = (folder / name).read_text(encoding="utf-8").strip()
-    if not all(drafts.values()):
-        raise ValueError("Need three nonempty answers")
-    distinct = len({" ".join(text.casefold().split()) for text in drafts.values()})
+        drafts[i] = (folder / name).read_bytes().decode("utf-8")
+    if not all(text.strip() for text in drafts.values()):
+        raise ValueError("Need nonempty answers")
+    distinct = len(set(drafts.values()))
     order = list(drafts)
     SystemRandom().shuffle(order)
-    focus = REVIEW_FOCUS[meta["mode"]]
-    text = f"{focus}\n{RUBRIC}\n\n## Shared assignment\n\n{meta['task']}\n"
-    if distinct < 3:
-        text += "\nSome texts match after case and whitespace normalization. Check mechanism convergence separately.\n"
-    for label, i in zip(LABELS, order):
+    rubric = paired.RUBRIC if is_pair else f"{REVIEW_FOCUS[meta['mode']]}\n{RUBRIC}"
+    text = f"{rubric}\n\n## Shared assignment\n\n{meta['task']}\n"
+    if distinct < len(labels):
+        text += "\nSome texts match exactly. Check mechanism convergence separately.\n"
+    for label, i in zip(labels, order):
         text += f"\n## Answer {label}\n\n{drafts[i]}\n"
-    if (folder / "key.json").exists() or (folder / "review.md").exists():
+    outputs = ["key.json", "review.md"] + (["assessment.json"] if is_pair else [])
+    if any((folder / name).exists() for name in outputs):
         raise ValueError("Already compared. Use the existing review packet.")
     _put(folder / "review.md", text)
     answers.add("review.md")
@@ -172,27 +203,117 @@ def _compare(folder, meta):
         folder / "key.json",
         dict(
             files=answers.files,
-            mapping=dict(zip(LABELS, order)),
+            mapping=dict(zip(labels, order)),
             distinct=distinct,
-            distinct_by="casefolded text with collapsed whitespace",
+            distinct_by="exact UTF-8 bytes",
         ),
     )
-    print("Give the reviewer only review.md in a new context. Keep key.json private.")
+    if is_pair:
+        _put(folder / "assessment.json", paired.template(answers.files["review.md"]))
+    files = "review.md and assessment.json" if is_pair else "review.md"
+    print(f"Give the reviewer only {files} in a new context. Keep key.json private.")
 
 
 def _check(folder, files):
     src = Sources(folder)
     for name, expected in files.items():
-        src.add(name, expected)
+        if expected is None:
+            if src.present(name):
+                raise ValueError("A previously absent source appeared")
+        else:
+            src.add(name, expected)
 
 
-def _mechanisms(value):
+def _mechanisms(value, labels=LABELS):
     if value is None:
         return None
     groups = [sorted(s.strip() for s in group.split("+")) for group in value.split(",")]
-    if sorted(s for group in groups for s in group) != list(LABELS):
+    if sorted(s for group in groups for s in group) != list(labels):
         raise ValueError("Use A, B and C exactly once in --mechanisms, e.g. A+B,C")
     return sorted(groups)
+
+
+def _load(folder):
+    meta = _read(_inside(folder, "round.json"))
+    root = folder.parent.parent
+    _check(root, meta["inputs"])
+    _check(folder, meta["packets"])
+    if meta["mode"] == "paired":
+        name = meta["conditions"]
+        if name not in meta["inputs"]:
+            raise ValueError("Missing paired run conditions")
+        meta["conditions"] = _read(_inside(root, name))
+    return meta
+
+
+def _verdict(folder, meta, assessment, choice=None, reason=None, mechanisms=None):
+    key = _read(_inside(folder, "key.json"))
+    _check(folder, key["files"])
+    mapping = {label: meta["order"][i - 1] for label, i in key["mapping"].items()}
+    answers = {label: f"{i}/answer.md" for label, i in key["mapping"].items()}
+    # Old keys counted normalized texts. Recount from the checked originals.
+    distinct = len({key["files"][name] for name in answers.values()})
+    if meta["mode"] == "paired":
+        if any(value is not None for value in (choice, reason, mechanisms)):
+            raise ValueError("Use only --assessment for paired review")
+        record = paired.assess(folder, key, assessment)
+        form = record["review"]
+        value = form["mechanisms"]
+        groups = _mechanisms(None if value == "unknown" else value, "AB")
+        record["outcomes"] = {
+            axis: mapping.get(item["choice"], item["choice"])
+            for axis, item in form["criteria"].items()
+        }
+    else:
+        if assessment or not choice or not reason or not reason.strip():
+            raise ValueError("Provide --choice and --reason before revealing the key")
+        if distinct == 1 and choice in LABELS:
+            raise ValueError("Identical answers warrant a tie or none")
+        groups = _mechanisms(mechanisms)
+        record = dict(choice=choice, reason=reason, outcome=mapping.get(choice, choice))
+    return dict(
+        mapping=mapping,
+        answers=answers,
+        mode=meta["mode"],
+        distinct_answers=distinct,
+        mechanism_groups=groups,
+        mechanism_source="reviewer" if groups else None,
+        distinct_mechanisms=len(groups) if groups else None,
+        stage=meta["stage"],
+        **record,
+    )
+
+
+def _row(path):
+    folder = path.expanduser().resolve()
+    if folder.parent.name != "arena":
+        raise ValueError("Supply PROJECT/arena/ROUND paths")
+    meta = _load(folder)
+    if meta["mode"] != "paired":
+        raise ValueError("Only paired rounds support arena report")
+    row = dict(
+        round=str(folder),
+        question_sha256=meta["question_sha256"],
+        stage=meta["stage"],
+        conditions=meta["conditions"],
+        status="incomplete" if len(meta["order"]) < 2 else "awaiting_review",
+    )
+    path = _inside(folder, "verdict.json")
+    if path.exists():
+        record = _read(path)
+        if record != _verdict(folder, meta, record["assessment"]):
+            raise ValueError("Paired verdict or assessment changed after reveal")
+        row.update(
+            status="reviewed",
+            outcomes=record["outcomes"],
+            distinct_mechanisms=record["distinct_mechanisms"],
+        )
+    return row
+
+
+def _report(args):
+    report = paired.summarize(_row(p) for p in args.rounds)
+    print(json.dumps(report, ensure_ascii=False, indent=2))
 
 
 def _handle(args):
@@ -202,31 +323,11 @@ def _handle(args):
     folder = _inside(root, Path("arena") / args.round)
     if args.action == "prepare":
         return _prepare(root, folder, args)
-    meta = _read(_inside(folder, "round.json"))
-    _check(root, meta["inputs"])
-    _check(folder, meta["packets"])
+    meta = _load(folder)
     if args.action == "compare":
         return _compare(folder, meta)
-    key = _read(_inside(folder, "key.json"))
-    _check(folder, key["files"])
-    if not args.reason.strip():
-        raise ValueError("Explain the blind judgment before revealing the key")
-    if key["distinct"] == 1 and args.choice in LABELS:
-        raise ValueError("Identical answers warrant a tie or none")
-    groups = _mechanisms(args.mechanisms)
-    mapping = {label: meta["order"][i - 1] for label, i in key["mapping"].items()}
-    verdict = dict(
-        choice=args.choice,
-        reason=args.reason,
-        mapping=mapping,
-        answers={label: f"{i}/answer.md" for label, i in key["mapping"].items()},
-        mode=meta["mode"],
-        distinct_answers=key["distinct"],
-        mechanism_groups=groups,
-        mechanism_source="reviewer" if groups else None,
-        distinct_mechanisms=len(groups) if groups else None,
-        stage=meta["stage"],
-        outcome=mapping.get(args.choice, args.choice),
+    verdict = _verdict(
+        folder, meta, args.assessment, args.choice, args.reason, args.mechanisms
     )
     _put(folder / "verdict.json", verdict)
     print(json.dumps(verdict, ensure_ascii=False))
@@ -237,6 +338,11 @@ def register(commands):
         "arena", help="Prepare local drafts and compare unsigned answers"
     )
     actions = parser.add_subparsers(dest="action", required=True)
+    report = actions.add_parser(
+        "report", help="Summarize paired reviews across projects"
+    )
+    report.add_argument("rounds", nargs="+", type=Path, metavar="PROJECT/arena/ROUND")
+    report.set_defaults(handler=_report)
     for action in ("prepare", "compare", "reveal"):
         cmd = actions.add_parser(action)
         cmd.add_argument("project", type=Path)
@@ -245,7 +351,7 @@ def register(commands):
         if action == "prepare":
             cmd.add_argument(
                 "--mode",
-                choices=("ideas", "ablation", "external"),
+                choices=("ideas", "ablation", "external", "paired"),
                 default="ideas",
                 help="Use independent angles, vary step prompts or import existing answers",
             )
@@ -266,13 +372,18 @@ def register(commands):
                 metavar="NAME=PATH",
                 action="append",
                 default=[],
-                help="For external review supply three named answer files relative to the project",
+                help="Supply project-relative answer files for external (three) or paired (two) review",
+            )
+            cmd.add_argument(
+                "--conditions",
+                help="Project-relative JSON with paired run conditions and both planned arms",
             )
         if action == "reveal":
+            cmd.add_argument("--choice", choices=(*LABELS, "tie", "none"))
+            cmd.add_argument("--reason")
             cmd.add_argument(
-                "--choice", choices=(*LABELS, "tie", "none"), required=True
+                "--assessment", help="Completed paired assessment relative to the round"
             )
-            cmd.add_argument("--reason", required=True)
             cmd.add_argument(
                 "--mechanisms",
                 help="Optional blind reviewer grouping, e.g. A+B,C or A+B+C",

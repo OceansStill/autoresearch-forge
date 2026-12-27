@@ -65,7 +65,7 @@ python3 forge.py arena reveal ../demo alternatives --choice B --mechanisms 'A+B,
   --reason "A and B both double the input. B gives a test against squaring."
 ```
 
-Choices are `A`, `B`, `C`, `tie` and `none`. The optional `--mechanisms` uses each label once. Use `A+B+C` for one mechanism or `A,B,C` for three. In `verdict.json`, `mechanism_groups` and `distinct_mechanisms` reflect the reviewer's judgment. Both remain `null` when omitted. Forge counts distinct texts in `distinct_answers` after case folding and whitespace normalization. If all three texts match, choose `tie` or `none`.
+Choices are `A`, `B`, `C`, `tie` and `none`. The optional `--mechanisms` uses each label once. Use `A+B+C` for one mechanism or `A,B,C` for three. In `verdict.json`, `mechanism_groups` and `distinct_mechanisms` reflect the reviewer's judgment. Both remain `null` when omitted. Forge counts exact UTF-8 texts in `distinct_answers`. Case and whitespace can change a formula or program. For example, `x+x`, `x+X` and `X+X` give 2, 4 and 6 at `x=1, X=3`. If all three texts match exactly, choose `tie` or `none`.
 
 After reveal, `mapping` identifies origins and `answers` links each label to its file relative to the round. If B maps to `2/answer.md`, pass `--source arena/alternatives/2/answer.md --source arena/alternatives/verdict.json` to [`evidence candidate`](evidence.md) to preserve the link. Track that candidate's derivation, Idea Spark card, experiment and decision with `--candidate NAME`.
 
@@ -85,6 +85,65 @@ python3 forge.py arena compare ../demo comparison
 Use any active step. Share only `review.md` and follow the same blind `reveal` procedure with `comparison` as the round name. Forge copies each output and records hashes of the files and shared inputs. The reviewer sees the question, step, supplied evidence and answers. Generation conditions and scientific claims need independent verification.
 
 To revisit earlier candidates, use their saved paths such as `--answer earlier=arena/alternatives/2/answer.md` and supply the new observation with `--source`. Distinguish what each candidate predicted in advance from what the reviewer learned later.
+
+## Paired review across problems
+
+One proposal may pose a more important question while another gives a better test. Use `paired` to preserve those separate judgments. For example, compare ordinary design with the native workflow on a set of [historical Spark questions](spark.md#replay-a-historical-question). Choose the problems and both arms before looking at outcomes. Keep later results hidden and use separate author contexts. Fix the premise, cutoff, allowed information, model, effort and budget within each pair.
+
+### Keep the run records private
+
+For each project save two unsigned answers in a common format, retain the actual run logs, and record the shared conditions and observed resource use in `runs.json`. The file below illustrates the schema. Replace the placeholders with the actual records. Use `kind` of `replay`, `prospective` or `fixture`. Keep software tests in the fixture group.
+
+```json
+{
+  "kind": "replay",
+  "as_of": "2025-01-01",
+  "model": "<model and settings>",
+  "effort": "<reasoning effort>",
+  "tools": "<permitted tools and information>",
+  "budget": "<common allowance and units>",
+  "reviewer": "<reviewer and protocol>",
+  "arms": {
+    "ordinary": {
+      "status": "submitted", "trace": "logs/ordinary.txt",
+      "usage": "<actual cost>", "coverage": "<retrieval coverage>"
+    },
+    "native": {
+      "status": "submitted", "trace": "logs/native.txt",
+      "usage": "<actual cost>", "coverage": "<retrieval coverage>"
+    }
+  }
+}
+```
+
+Each submitted arm requires a separate project-relative trace and answer. If an arm has no output, set its status to `missing`, `failed` or `withheld`, record a nonempty `reason` and omit its `--answer`. Keep available traces and costs. Prepare the round and include it directly in the report. When an arm departed from the design, describe that in its `deviation` field. The pair can still receive a review and stays out of the matched counts.
+
+### Review before revealing
+
+```bash
+p=../recurrent-study
+python3 forge.py arena prepare "$p" paired-review --mode paired --stage proposal \
+  --source spark/replay/shared.md --conditions runs.json \
+  --answer ordinary=outputs/ordinary.md --answer native=outputs/native.md
+python3 forge.py arena compare "$p" paired-review
+```
+
+The Spark packet supplies the fixed problem and shared evidence. Forge checks the fingerprint, source files and historical cutoff. Passing `spark/ROUND/ANGLE/brief.md` uses the same shared packet and keeps author instructions private. For v3.5 briefs Forge keeps the fixed problem and explicitly supplied evidence. Without Spark, the assignment contains `question.md` and the selected local sources. Inspect all text for identifiers and hindsight.
+
+Give only `review.md` and the blank `assessment.json` from `arena/paired-review/` to a fresh reviewer. Keep the key, project and logs private. Preserve the packet hash and fill out the assessment before revealing either origin.
+
+- Group the mechanisms as `A+B`, `A,B` or `unknown`. In `group_reason` give an equivalence argument, a separating example or the missing evidence.
+- Assess `importance`, `originality` against supplied prior work, `prediction` against the strongest simple rival and `feasibility` of a discriminating test at an adequate learning horizon. For each choose `A`, `B`, `tie` for comparable support or `none` for insufficient evidence. Give a reason and one exact quote from each answer. Identical answers require `tie` or `none` throughout. Equivalent mechanisms require `tie` or `none` on originality.
+- Save the completed file in the round. Repeat with independently collected outputs for each problem.
+
+```bash
+python3 forge.py arena reveal "$p" paired-review --assessment assessment.json
+python3 forge.py arena report "$p/arena/paired-review" ../second-study/arena/paired-review
+```
+
+The private JSON report rechecks the original files and judgments. Within each combination of shared conditions, stage and arm names, supply each problem once. The report retains incomplete pairs, unreviewed submissions and deviations. Only `counted_pairs` contribute to the per-criterion counts and mechanism group counts. The latter measure agreement within pairs. They cannot establish how many globally novel mechanisms were discovered.
+
+Forge checks quote membership and file consistency. Investigators must verify that the traces describe the submitted outputs, conditions were matched and the reviewer was independent. Different retrieval coverage can make the comparison about the whole workflow. Test actual utility separately through novelty review, adequately trained controls and held-out evaluation. These commands do not generate proposals, run native evaluation or establish scientific gains.
 
 ## Prompt audit and ablation
 

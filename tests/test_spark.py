@@ -50,6 +50,49 @@ class SparkTests(unittest.TestCase):
     def spark(self, action, *args, fail=False):
         return self.cli("spark", action, self.project, "one", *args, fail=fail)
 
+    def test_revise_by_lesson_without_forwarding_raw_experiment_files(self):
+        note = self.project / "run.md"
+
+        def learn(body):
+            note.write_text(body)
+            result = self.cli(
+                "evidence",
+                "learn",
+                self.project,
+                "--source",
+                "run.md",
+                "--scope",
+                "validation",
+                "--before",
+                "earlier gain",
+                "--after",
+                "test after warmup",
+                "--reason",
+                "undertrained",
+            )
+            return result.split()[0]
+
+        plan = ("--problem", "When do the curves diverge?", "--lesson")
+        key = learn("Synthetic fixture")
+        self.spark("prepare", *plan, key, fail=True)
+        key = learn("Private context")
+        self.spark("prepare", *plan, key, "--as-of", "2024-01-01", fail=True)
+        self.spark("prepare", *plan, key)
+        self.assertIn("first diverge", self.cli("step", self.project, "directions"))
+        for angle in ("theory", "architecture", "learning"):
+            arm = self.folder / angle
+            brief = (arm / "brief.md").read_text()
+            self.assertIn("test after warmup", brief)
+            self.assertIn("undertrained", brief)
+            self.assertIn("researcher_note", brief)
+            self.assertNotIn("Private context", brief)
+            self.assertNotIn("test after warmup", (arm / "query.txt").read_text())
+        self.assertIn(key, self.spark("synthesize"))
+        note.write_text("New result")
+        self.assertIn("changed", self.spark("status", fail=True))
+        self.cli("spark", "prepare", self.project, "two", *plan, key, fail=True)
+        self.assertFalse((self.project / "spark/two").exists())
+
     def test_problem_discovery_is_separate(self):
         for workflow in ("general", "architecture", "optimizer"):
             plan = json.loads(

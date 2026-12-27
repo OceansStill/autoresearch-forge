@@ -10,6 +10,8 @@ Consult each installed `entrypoint` only for its part of the task. Native paths 
 
 For original methods, first identify a consequential question and an observation that separates rival explanations. Keep any preferred solution out of this step. When Idea Spark is active, use `spark prepare` with that question and selected sources. Start each premise in a fresh context with `spark start` and follow the native skill. Read `spark synthesize` to compare actual proposals and limitations. Keep failed cards as diagnostic records. For a diagnostic question alone, stop at the explanation and distinguishing test.
 
+When an observation changes the question, use `step PROJECT directions --atlas ID ID` for a local comparison of selected phenomena. Separate published leads from local measurements. For a new design, `spark prepare` accepts the same `--atlas` IDs and an optional `--lesson ID` to test a revised prediction. Avoid disclosing a preferred solution to independent authors. Use `arena` in paired mode for blind comparisons of two real outputs.
+
 ## Handoffs
 
 Use the selected output only. Link supporting files. For competing mechanisms, compare the operation, assumption, distinctive prediction and learning window side by side. Use `step PROJECT STAGE --candidate NAME` for a named branch and follow its printed paths. Revisit an older branch when new evidence distinguishes it. Keep shared reading notes separate from measured results.
@@ -26,4 +28,4 @@ Use the selected output only. Link supporting files. For competing mechanisms, c
 | `research-wiki/` or `handoffs/memory.md` | Scoped evidence and a revised prediction. Verify links. Keep native memory transfers explicit. |
 | `handoffs/writing.md` | Support each claim with a result, proof or citation. |
 
-Use `evidence spark` for native proposal revisions, `train report` for actual training exposure, `evidence review` for the original contract and audit, and `evidence learn` for requested archival work. Exclude synthetic fixtures from research conclusions.
+Use `evidence spark` for native proposals. Bind a study to its candidate with `train init --candidate NAME`. Check exposure in `train report` and inspect native runs with `train campaign`. Read integrity, acceptance and individual claims separately in `evidence review`. Use `evidence learn` for requested archival work. Preserve the limits of shared controls and exclude synthetic fixtures from research conclusions.

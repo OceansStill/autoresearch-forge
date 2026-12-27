@@ -43,6 +43,19 @@ For a fixture, pass `--synthetic`. Use `--device cuda` on an appropriate worker.
 
 Run `python3 forge.py train init PROJECT --kind architecture` or use `--kind optimizer`. This creates an editable `training/study.json`. It preserves an existing study. Complete the contract and supply your trusted `training/trainer.py` before running a job.
 
+To track a specific prediction, register the candidate before creating the study. For example, in a new architecture project run the following commands.
+
+```bash
+python3 forge.py evidence candidate PROJECT gate \
+  --operation "Multiply the hidden feature by a learned gate" \
+  --assumption "The interaction helps beyond the activation change" \
+  --prediction "Lower validation loss than the additive SiLU control" \
+  --horizon "Updates 500 to 1000"
+python3 forge.py train init PROJECT --candidate gate --learning-window 500 1000
+```
+
+Keep the generated `track` and `candidate_record` fields intact. Both enter the study fingerprint, every trial request and receipt, and the report. Forge checks the card and its sources again before planning, generating a Slurm script or running a trial. A stale binding leaves the old report available as historical evidence. The binding identifies the intended test. Review the trainer to confirm it implements that operation. Existing studies without a binding retain their original IDs. A later association in `evidence learn` is retrospective.
+
 | Field | Meaning |
 | --- | --- |
 | `project_context` | Forge records the digest of `question.md` and the workflow name. Keep this generated field intact. |
@@ -58,6 +71,8 @@ Run `python3 forge.py train init PROJECT --kind architecture` or use `--kind opt
 | `compute_tolerance` | Largest permitted relative difference from minimum work for each seed and horizon, including across tuning slots. Zero enforces equality. |
 
 Use `train plan PROJECT --json` to inspect the matrix. Each study ID binds the contract to the trainer source. Changes produce a different run directory. External datasets, models and code are referenced by the trainer and revision. Forge does not copy them.
+
+Both setup commands accept `--candidate NAME` for a registered card. For the byte-level example, check that the card describes the built-in candidate. A name alone cannot change the operation.
 
 Pass `--learning-window START END` to `forge.py train init` or `training/causal_lm.py` to declare the prediction when configuring either an architecture or an optimizer. The flag never adds training steps. Record why the effect should appear in that interval and how your validation set could resolve it.
 
@@ -110,7 +125,42 @@ Within-slot comparisons stop at the first unsupported horizon. If each slot is i
 
 ## Keep a native Agentic Scientist campaign together
 
-Use the [native runtime](../adapters/agentic-scientist-v3/INSTALL.md) for task setup, baseline validation, investigation, ablations and sealed final evaluation. For existing GPU training code, supply a runnable task scaffold and evaluator with the authorized resource limits. Keep the search score separate from the final metric. Import the whole run envelope that contains `task/`, `investigation/` and the completion receipt.
+Use the [native runtime](../adapters/agentic-scientist-v3/INSTALL.md) for task setup, baseline validation, investigation, ablations and sealed final evaluation. For existing GPU training code, supply a runnable task scaffold and evaluator with the authorized resource limits. Keep the search score separate from the final metric. Point Forge at one exact run directory containing the run-local `task/` and `investigation/`. It never picks the latest run for you.
+
+### Inspect or recover an existing run
+
+Suppose the job log ends during investigation. Inspect the same run before deciding whether it can resume.
+
+```bash
+python3 forge.py train campaign PROJECT RUN_DIR
+python3 forge.py train campaign PROJECT RUN_DIR --check-native --json
+```
+
+Both commands are read-only. The first reads local journals and checks the completion receipt against the best-program manifest. It reports the most recent pipeline session, each worker and round separately, attempt counts, failure streaks and the reported best search score when available. The second uses the clean pinned runtime to check an available checkpoint, resolve a completed search or verify existing final artifacts. Neither command starts a job, queries Slurm, runs an evaluator, writes an import or prints final metrics.
+
+| Observation | Next decision |
+| --- | --- |
+| Open session or unfinished last journal line | Check the job and logs. An open session alone cannot establish that a worker is alive. |
+| Search ended without a receipt | Check `checkpoint_errors` with `--check-native`. A usable checkpoint still requires a stopped job and supported worker and pruning settings. Follow the native recovery hint with the original agent, model and budget. |
+| `completed_no_winner` | A fallback preview leaves the selection unfrozen. Only the authorized native pipeline can freeze it. Even a verified baseline fallback retains the original search outcome. |
+| Frozen inputs and `review_final` | Review ablations, the promotion rule, independent data and container isolation. Save the displayed `frozen_id` before the authorized native final evaluation. |
+| Retained invocation without a final manifest | Preserve the directory. Check the job and evaluator state. The once-only invocation prevents a same-run retry. |
+| `review_reuse` | Inspect `prior_final_indexes` for a removed or changed final in the same run or a prior invocation or final under the identical task contract in another run. Review holdout exposure before any further selection. |
+
+The reuse warning covers only existing project imports and exact file hashes. A changed contract can still reuse data. Keep a separate record of holdout access and use independent data for a new confirmation after tuning on any final result.
+
+### Verify and index a completed run
+
+Use the original pre-evaluation ID for a guarded import. Replace `FROZEN_ID` below with that saved value.
+
+```bash
+python3 forge.py train import-v3 PROJECT RUN_DIR --verify-final --expect-frozen FROZEN_ID
+python3 forge.py train campaign PROJECT RUN_DIR --check-native --json
+```
+
+The guard binds the question, workflow, run path, validator revision, native task and program hashes, completion receipt, best manifest, run-level attempt history and fallback selection when present. Individual worker journals remain diagnostic. A mismatch stops the import. The ID excludes final outputs and cannot establish when a decision was made. Retain the pre-evaluation record independently. After verification, `verified_index` identifies a matching current import when available.
+
+For an existing campaign without a saved ID, use either command below according to the evidence available.
 
 ```bash
 python3 forge.py train import-v3 PROJECT RUN_DIR

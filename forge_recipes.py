@@ -301,7 +301,8 @@ _CUES = (
     (
         "optimizer",
         re.compile(
-            r"(?:优化器|adamw|sgd|muon)\s*的?\s*状态|(?:参数|权重|梯度)的?更新|更新(?:模型的?)?(?:参数|权重)|"
+            r"(?:优化器|adamw|sgd|muon)\s*的?\s*状态|(?:动量|一阶矩|二阶矩)状态的?更新|"
+            r"\b(?:momentum|first moment|second moment) state updates?\b|(?:参数|权重|梯度)的?更新|更新(?:模型的?)?(?:参数|权重)|"
             r"\b(?:(?:optimi[sz]er|adamw|sgd|muon)(?:['’]s)? state|(?:parameter|weight|gradient) updates?|"
             r"updat(?:e|es|ing) (?:the |its )?(?:model )?(?:parameters|weights))\b"
         ),
@@ -358,14 +359,17 @@ _BACKGROUND = {
     ),
     "mechanism": re.compile(
         r"(?:基于|根据|依据|结合|借鉴|从|利用)(?:已有的?|现有的?|上述|先前的?)?"
-        r"(?:模型的?)?(?:机制分析|机制诊断|因果分析|因果机制|因果干预(?:结果|证据))|"
+        r"(?:模型的?)?(?:机制分析|机制诊断|因果分析|因果机制|因果干预的?(?:结果|证据|结论|发现))|"
         r"(?:机制分析|因果分析)(?:作为|为)(?:背景|依据|基础|起点)|"
         r"\b(?:based on|drawing on|informed by|using|from) "
         r"(?:(?:a|an|the|prior|previous|existing|our) )*"
-        r"(?:(?:mechanistic|mechanism|causal) (?:analysis|insights?|evidence|study|findings)|causal tracing)\b"
+        r"(?:(?:findings|results|evidence) (?:from|of) (?:the )?)?"
+        r"(?:(?:mechanistic|mechanism|causal) (?:analysis|insights?|evidence|study|findings|interventions?)|causal tracing)\b"
     ),
 }
 _DIRECTIONS_ONLY = re.compile(
+    r"(?:到|至)(?:选题|研究方向|提出问题)为止|方向(?:即可|就好|就行)|"
+    r"\bstop (?:after|at) (?:the )?(?:research questions|brainstorming|ideation)\b|"
     r"(?:只|仅)(?:要|需|做|给我|给出|给|找|提出|探索)?"
     r"\s*(?:几个|一些|若干|[一二两三四五六七八九十\d]+\s*[个条项种])?\s*(?:全?新的?)?"
     r"(?:灵感|选题|开放探索|方向|找问题|探索方向|提出问题|研究方向|研究问题|构思方向|科学问题)|"
@@ -399,6 +403,7 @@ def framing_request(question):
 
 
 _DERIVE_ONLY = re.compile(
+    r"(?:停在|止于)(?:公式|数学)?推导|推导为止|\bstop (?:after|at) (?:the )?derivation\b|"
     r"(?:只|仅)(?:要|需|做)?(?:数学|公式)?推导|"
     r"\b(?:(?:just|only) derive|(?:formula|derivation) only)\b"
 )
@@ -409,13 +414,15 @@ _PROPOSAL_ONLY = re.compile(
     r"proposal only|stop at (?:the )?proposal)\b"
 )
 _EXCLUDE_ZH = (
-    r"(?:不(?:要|用|必|需要)?|别|无需|避免|禁止|跳过|省略)(?:做|进行|执行|安排)?"
+    r"(?:不(?:要|用|必|需要)?|别|无需|避免|禁止|跳过|省略|免去)(?:做|进行|执行|安排)?"
 )
 _EXCLUDE_EN = (
     r"\b(?:no|not|without|don't|don’t|skip|avoid|omit) "
     r"(?:(?:do|doing|run|running|use|using) )?(?:any |a )?"
 )
 _DESIGN_ONLY = re.compile(
+    r"(?:先)?(?:停在|止于)(?:实验|训练)?设计|(?:只|仅)(?:写|给出|需要|做|要)[^,.;!?。；]{1,32}的(?:实验|训练)(?:设计|方案)|"
+    r"\bstop (?:after|at) (?:the )?(?:experiment(?:al)? )?(?:design|plan|planning)\b|"
     r"(?:只|仅)(?:要|需|做|写|给出)?(?:实验|训练|架构)?(?:设计|方案)|(?:设计|方案)为止|"
     rf"{_EXCLUDE_ZH}(?:实际|启动|运行|跑)?(?:运行|训练|实验|开跑)|"
     r"\b(?:(?:just|only) (?:write |draft )?(?:a |the )?(?:experiment )?(?:design|plan)|"
@@ -456,6 +463,12 @@ def focused_request(question):
     return None
 
 
+_METHOD = re.compile(
+    r"原创|(?:设计|构造|推导|提出|构思|开发|发明).{0,20}(?:方法|架构|单元|机制|优化器|规则|状态更新)|"
+    r"\b(?:invent|propose|develop|design|derive|construct)\b.{0,40}\b(?:method|architecture|optimi[sz]er|mechanism|rule|block|cell|state update)\b"
+)
+
+
 def scope_discovery(recipe, question, workflow):
     """Use the Atlas for LLM problems. A diagnostic request can end with an explanation."""
     _, text = _active_text(question)
@@ -478,11 +491,7 @@ def scope_discovery(recipe, question, workflow):
             r"诊断|解释|为什么|为何|机理分析|机制分析|因果分析|\b(?:why|explain|diagnos\w*|mechanism analysis|causal analysis)\b",
             text,
         )
-        and not re.search(
-            r"原创|(?:设计|构造|推导|提出|构思|开发|发明).{0,20}(?:方法|架构|单元|机制|优化器|规则)|"
-            r"\b(?:invent|propose|develop|design|derive|construct)\b.{0,40}\b(?:method|architecture|optimi[sz]er|mechanism|rule|block|cell)\b",
-            text,
-        )
+        and not _METHOD.search(text)
     ):
         proposal["skills"].remove("researchstudio-idea:idea-spark")
         proposal["goal"] = (
@@ -547,6 +556,15 @@ def plan_request(question: str) -> Request:
                 background = [
                     k for k in candidates if k in _BACKGROUND and k not in targets
                 ]
+
+    # A state transition can be the observation to explain, not a requested design.
+    if (
+        workflow == "architecture"
+        and "mechanism" in candidates
+        and re.search(r"解释|为什么|为何|\b(?:explain|why)\b", active)
+        and not _METHOD.search(active)
+    ):
+        workflow = "mechanism"
 
     # Share one negation across a list such as "no novelty check or training".
     text = _NEGATION.sub(lambda m: m.group().replace(" or ", " no "), text)

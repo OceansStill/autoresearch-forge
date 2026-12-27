@@ -28,9 +28,19 @@ python3 forge.py evidence list "$project" --candidate scale
 
 The overview keeps both operations, assumptions and predictions visible. Use distinct names for revisions. A card can cite project files with repeated `--source` options, including a revealed [Arena answer](discovery.md#independent-drafts) and verdict. Changing that source, the question or the workflow invalidates the link and its downstream lessons. Old records remain available in the ledger.
 
-Use the same `--candidate retain` on `evidence spark`, `evidence review` or `evidence learn` to link the native record or measured comparison. The name is the researcher's attribution. Verify that each linked artifact tests the intended mechanism. With `step --candidate`, follow the printed paths in `handoffs/candidates/retain/` from proposal through decision. The question, early discovery notes, Atlas readings and Wiki remain shared. Include the name on `doctor` for the corresponding audit. A focused view filters evidence references. It does not isolate filesystem access or create a separate training study.
+Use `--candidate retain` on `evidence spark` or `evidence review` to link a native record. With `step --candidate retain`, follow the printed paths in `handoffs/candidates/retain/` from proposal through decision. The question, early discovery notes, Atlas readings and Wiki remain shared. After a replan, both `step` and `doctor` check the selected branch for inherited notes. Revising one branch leaves other branches' warnings in place.
 
-With no name, steps show the latest Spark and review for each candidate and the last three lessons per candidate. Earlier unlabelled Spark runs remain visible by run directory. Use `evidence list` to inspect every version. At a decision, compare what each alternative predicted and specify the next observation that could change their ranking. An older mechanism may explain new evidence better.
+With no name, steps show the latest Spark and review for each candidate and up to three current lessons per candidate. A warning identifies a changed latest lesson. Earlier unlabelled Spark runs remain visible by run directory. Use `evidence list` to inspect every version.
+
+### Attribute a training comparison
+
+Suppose an experiment tests `retain` against a constant step size. The project can use that control when considering `scale`, but the experiment still tests `retain` only.
+
+1. Before training, run `python3 forge.py train init "$project" --candidate retain` in a project without a training study. This records the card ID and name in the study. Complete the [training contract](training.md#connect-a-trainer) and check that the trainer actually implements the card.
+2. After a report exists, use `evidence learn` with the report as a source. The lesson inherits the recorded candidate. Add `--candidate retain --role tested` to require that binding explicitly.
+3. To cite the same report as a common reference, use `--candidate scale --role shared-control` on a separate lesson. Forge keeps the tested name and card ID alongside the recipient. A conflicting candidate name without the shared role is rejected.
+
+For an older study or native index without a training-time binding, `--candidate` records a `retrospective` attribution. Shared controls and retrospective links cannot count toward a repeated candidate failure. A focused step filters evidence references. The project still shares one editable training contract and filesystem.
 
 ## Carry a mechanism into a derivation and novelty check
 
@@ -66,6 +76,8 @@ python3 forge.py step "$project" decision
 
 By default Forge reads the ARIS research contract from the path above or `docs/research_contract.md`. Omitting `--audit` uses `EXPERIMENT_AUDIT.json` if present. Missing audits become `unavailable`. When the audit includes `audited_input_hashes`, the bridge checks the referenced project files. Missing hashes leave the assessment provisional. A mismatch requires checking which run was audited. Preserve integrity warnings, the independent review status and the original claim separately. The handoff neither starts supplementary experiments nor upgrades provisional findings.
 
+For example, `integrity=pass · acceptance=provisional · claims=C1 supported, C2 unsupported` leaves C2 unsupported. The decision summary and the `aris:result-to-claim` check in `doctor` include these fields, the family comparison and paths to the contract and audit. With other checks clear, `doctor` reports `check-claims` until acceptance is recorded as `accepted` and each listed claim has an ID and a `supported` impact. Check the original contract for omitted claims.
+
 ## Change a prediction or control
 
 Use one `--source` per measured comparison. The example below is a hypothetical study. Replace both paths, scope and conclusions with your actual records. The paths may also point to local [training reports](training.md) under `training/runs/STUDY_ID/report.json` or a local v3 index in `training/imports/`.
@@ -87,9 +99,17 @@ An imported v3 index retains its native evaluation status, including `unverified
 
 Use `--reason undertrained`, `implementation` or `inconclusive` to retain uncertainty. Use `strategy` for a reusable procedure. The recorded scope limits every update. A short trial cannot settle long-term performance.
 
+### Identify the source
+
+Forge records a source type for each input. A plain note is a `researcher_note`. A minimal hand-written study summary without training details is a `researcher_summary`. A `study_report` records what the trainer reported. A `native_index` becomes `rechecked_native` only for a final rechecked as described below. File hashes detect edits. The researcher remains responsible for verifying how observations were obtained.
+
+Use `evidence learn --synthetic` for demonstrations, especially when their format is ambiguous. Forge also recognizes JSON `"synthetic": true`, Markdown front matter such as `synthetic: true`, and explicit fixture labels such as a heading `# Synthetic fixture`. A marked source keeps the entire lesson local, including when mixed with real observations. Forge checks older lessons against their original files in memory and preserves their ledger IDs. Automatic detection cannot identify every unmarked simulation.
+
 ## When two changes miss a prediction
 
-The [premise reminder](discovery.md#repeated-failures) tolerates whitespace and a terminal period in English or Chinese. Keep units and mathematical symbols consistent. When two descriptions refer to exactly the same assumption **and** prediction, pass the same `--claim-id` to both `evidence learn` commands. This explicit link replaces text matching for that pair. Evidence must still agree on question, workflow, candidate and scope. For studies, metric, direction and expected window must also match. Fix names, sources and study IDs must be distinct. New study reports with undeclared, limited or uncovered windows cannot trigger the reminder. Older reports without these fields retain their recorded scope.
+The [premise reminder](discovery.md#repeated-failures) tolerates whitespace and a terminal period in English or Chinese. Keep units and mathematical symbols consistent. When two descriptions refer to exactly the same assumption **and** prediction, pass the same `--claim-id` to both `evidence learn` commands. This explicit link replaces text matching for that pair. Evidence must still agree on question, workflow, candidate and scope. Fix names, sources and study IDs must be distinct.
+
+Two runs at step 1000 may have seen 256,000 and 4,096,000 tokens. Forge keeps those observations separate. For reported training comparisons it checks the metric and direction, covered window, splits, source revision, reference methods, tuning grid, seeds, data order, cumulative exposure, compute and units at the planned checkpoints. The step summary shows the controls and cumulative exposure and flags opposing signs across paired seeds. Different conditions invite a comparison of the studies. Missing details produce `comparison_unknown`. Re-register older reports to recover those details. Researcher notes and minimal summaries retain their own reminders, explicitly marked as unverified, and never pool with measured grids.
 
 A qualified native result means the task's checks passed. It can still contradict a scientific prediction. A stored index alone never activates the reminder. To associate a missed prediction with an existing qualified final, give the original run explicitly and explain the comparison. For example, with a verified project-relative index in `$index` and its original directory in `$run`, use the command below.
 
@@ -118,4 +138,4 @@ python3 forge.py evidence export "$project" LESSON_ID \
   --memory-dir ../local-evo-workspace/memory --store experiment
 ```
 
-Repeating the same export leaves a single entry. The evaluation limits travel with the lesson. Raw artifacts and source paths stay in the Forge project. Changed sources, synthetic studies and Forge studies without an explicit `synthetic` flag are ineligible for export. Rebind older training lessons marked `changed` using the study report. The operation does not start an EvoScientist session, modify a native cycle counter or automatically share private history. Review the text before granting another application access to this directory.
+Repeating the same export leaves a single entry. Source types and evaluation limits travel with the lesson. Raw artifacts and source paths stay in the Forge project. Changed sources, synthetic materials and Forge studies without an explicit `synthetic` flag are ineligible for export. Rebind older training lessons marked `changed` using the study report. The operation does not start an EvoScientist session, modify a native cycle counter or automatically share private history. Review the text before granting another application access to this directory.

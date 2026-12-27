@@ -61,6 +61,34 @@ class ByteStudyTests(unittest.TestCase):
         self.assertFalse((self.project / "training/runs").exists())
         self.assertIn("Preserving", self.run_cli(self.setup_args, ok=False))
 
+    def test_bind_the_byte_study_to_the_registered_operation(self):
+        config = self.setup_args + ["--candidate", "multiply"]
+        self.run_cli(config, ok=False)
+        self.assertFalse((self.project / "training").exists())
+        record = self.run_cli(
+            CLI
+            + [
+                "evidence",
+                "candidate",
+                self.project,
+                "multiply",
+                "--operation",
+                "multiplicative SiLU",
+                "--assumption",
+                "interaction matters",
+                "--prediction",
+                "lower loss versus additive SiLU",
+                "--horizon",
+                "step 1000",
+            ]
+        ).split()[0]
+        self.run_cli(config)
+        plan = json.loads(self.run_cli(CLI + ["train", "plan", self.project, "--json"]))
+        self.assertEqual(plan["study"]["candidate_record"], record)
+        for trial in plan["trials"]:
+            self.assertEqual(trial["track"], "multiply")
+            self.assertEqual(trial["candidate_record"], record)
+
     def test_prediction_window_on_optimizer_configuration(self):
         args = self.setup_args + ["--kind", "optimizer", "--learning-window"]
         self.assertIn("learning_window", self.run_cli(args + ["8", "8"], ok=False))

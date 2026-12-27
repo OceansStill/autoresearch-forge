@@ -1,5 +1,14 @@
 # AutoResearch Forge changes
 
+## 3.6.0
+
+- [Compare selected Atlas observations](docs/spark.md#change-direction-with-evidence) during discovery and independent design. Carry one scoped lesson into the next round and keep a separate common packet for reviewers.
+- [Review pairs of actual outputs](docs/discovery.md#paired-review-across-problems) anonymously. Compare importance, originality, distinguishing predictions and feasibility across problems. Keep missing arms, deviations and fixtures visible. Text matching preserves mathematical case.
+- [Bind training to a candidate](docs/evidence.md) and keep shared controls and retrospective links distinct. Check data, controls and exposure before pooling missed predictions. Preserve source categories, including synthetic notes. Show integrity, acceptance and individual claim impacts together. Recheck affected candidate handoffs on replanning.
+- [Inspect a native campaign](docs/training.md#keep-a-native-agentic-scientist-campaign-together) through its checkpoints, selection and final evidence without resuming work. Keep search scores separate from sealed evaluation.
+- Route requests by the operation being designed or explained. Recognize additional English and Chinese endpoints. Read existing v3 plans and back up the unchanged v3.5 guide on explicit replanning.
+- Rebuild in a fresh directory. No upstream pin or plugin count changes. Local tests cover software behavior. Scientific gains require actual research comparisons.
+
 ## 3.5.0
 
 - Separate observation and problem discovery from method construction. Use Atlas search and comparison for relevant LLM architecture, optimizer and general plans. Keep diagnostic requests focused on competing explanations.

@@ -20,7 +20,7 @@ PROMPTS = {
     "attack-premise": (
         "Check whether distinct fixes missed the same prediction for the same reason. Identify the shared "
         "assumption and contrast an approach that drops it with the simplest rival. Say which observation "
-        "would separate them. Keep unresolved training horizons open."
+        "would separate them. If the premise fails, reformulate the question without it. Keep unresolved training horizons open."
     ),
     "ponytail": (
         "For implementation, reuse the working baseline and change only the path needed to test the claim. "

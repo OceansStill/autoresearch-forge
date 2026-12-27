@@ -14,6 +14,7 @@ from build import PINS, ROOT, VERSION
 from forge_availability import inspect_skills
 from forge_checks import check_context, note_is_stale, snapshot_notes
 import forge_training
+import forge_discovery
 import forge_evidence
 import forge_prompts
 import forge_arena
@@ -30,6 +31,7 @@ V30_GUIDE = "999227391177a52d4a8cf7abd055d3e7d7ed3ed6f11f6308cdbb8fa9c824b2bc"
 V31_GUIDE = "3dde4bc6cfa864282f128b8b3a33b62743d6c01a5ff2026da8cdd189e25e737b"
 V33_GUIDE = "f6ae592710a478bd22b5fd0702f36175b1020bd83c9434c07312606919c6b56b"
 V34_GUIDE = "897ffa12170fe382c551ee93b7c9a4d5a76b94ec9ee6c14130bcb9ad975cba1f"
+V35_GUIDE = "56ecb723a4b8d61717489a7e5b17100629c8da2389fd7fb9a9c749393da84813"
 
 
 def dump(data):
@@ -90,7 +92,7 @@ def show_plan(plan):
             print("  • " + skill_label(skill))
 
 
-def show_step(project, plan, name, as_json, candidate=None):
+def show_step(project, plan, name, as_json, candidate=None, atlas_ids=None):
     step = next((s for s in plan["steps"] if s["stage"] == name), None)
     if not step:
         raise ValueError(f"No {name} step in this project plan")
@@ -98,7 +100,13 @@ def show_step(project, plan, name, as_json, candidate=None):
     if candidate is not None:
         step = forge_evidence.candidate_step(project, step, candidate)
     atlas = None
-    if any(s["id"] == "forge-atlas:phenomena-search" for s in step["skills"]):
+    if atlas_ids:
+        if name not in {"directions", "evidence", "proposal"}:
+            raise ValueError(
+                "Compare Atlas observations during directions, evidence or proposal"
+            )
+        atlas = forge_discovery.atlas_contrast(atlas_ids)
+    elif any(s["id"] == "forge-atlas:phenomena-search" for s in step["skills"]):
         try:
             snapshot = forge_atlas.load()
             question = (
@@ -133,7 +141,9 @@ def show_step(project, plan, name, as_json, candidate=None):
     if context:
         print(context)
     if atlas:
-        if "unavailable" in atlas:
+        if "contrasts" in atlas:
+            print(forge_discovery.format_contrast(atlas))
+        elif "unavailable" in atlas:
             print("Optional Atlas lookup · " + atlas["unavailable"])
         else:
             print(
@@ -235,6 +245,7 @@ def replan(project, plan, previous, marketplace):
             V31_GUIDE: "AGENTS.v3.1.md",
             V33_GUIDE: "AGENTS.v3.2-3.3.md",
             V34_GUIDE: "AGENTS.v3.4.md",
+            V35_GUIDE: "AGENTS.v3.5.md",
         }
         if stock in backups:
             add_role(project, marketplace)
@@ -353,6 +364,12 @@ def arguments():
     for cmd in (create, revise, inspect, step, check):
         cmd.add_argument("project", type=Path)
     step.add_argument("stage", choices=STAGES)
+    step.add_argument(
+        "--atlas",
+        nargs="+",
+        metavar="ID",
+        help="Contrast selected Atlas readings offline",
+    )
     for cmd in (catalog, preview, create, revise, check):
         cmd.add_argument(
             "--marketplace",
@@ -420,7 +437,9 @@ def main():
         if cmd in ("step", "doctor") and previous is None:
             raise ValueError("No project plan. Run replan to adopt a skill plan.")
         if cmd == "step":
-            return show_step(project, previous, args.stage, args.json, args.candidate)
+            return show_step(
+                project, previous, args.stage, args.json, args.candidate, args.atlas
+            )
     marketplace = args.marketplace.expanduser()
     registry = registry_at(marketplace)
     if cmd == "skills":

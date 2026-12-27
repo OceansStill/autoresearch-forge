@@ -9,7 +9,7 @@ import subprocess
 import sys
 
 from adapters.container_host import probe
-from forge_evidence import review_context
+from forge_evidence import candidate_step, review_context, review_summary
 from forge_plan import STAGES
 import forge_training
 import forge_atlas
@@ -23,6 +23,21 @@ def fingerprint(path):
         for chunk in iter(lambda: source.read(131072), b""):
             digest.update(chunk)
     return digest.hexdigest()
+
+
+def _note_paths(project, key):
+    yield key
+    if key in {"handoffs/directions.md", "handoffs/evidence.md", "research-wiki/"}:
+        return
+    folders = project / "handoffs/candidates"
+    if (
+        folders.is_dir()
+        and not folders.is_symlink()
+        and not folders.parent.is_symlink()
+    ):
+        for branch in folders.iterdir():
+            if not branch.is_symlink() and branch.is_dir():
+                yield (branch / Path(key).name).relative_to(project).as_posix()
 
 
 def snapshot_notes(project, plan, previous):
@@ -44,17 +59,21 @@ def snapshot_notes(project, plan, previous):
             if a != b:
                 break
             prefix += 1
-    for step in before[prefix:] + after[prefix:]:
-        key = step["output"]
-        value = fingerprint(project / key)
-        if value:
-            markers[key] = value
+    for output in {s["output"] for s in before[prefix:] + after[prefix:]}:
+        for key in _note_paths(project, output):
+            value = fingerprint(project / key)
+            if value:
+                markers[key] = value
     if markers:
         plan["recheck"] = markers
 
 
 def note_is_stale(project, plan, path):
-    if path not in {f"handoffs/{s}.md" for s in STAGES} | {"question.md"}:
+    parts = Path(path).parts
+    if len(parts) == 4 and parts[:2] == ("handoffs", "candidates"):
+        if parts[2] == ".." or parts[3] not in {f"{s}.md" for s in STAGES}:
+            return False
+    elif path not in {f"handoffs/{s}.md" for s in STAGES} | {"question.md"}:
         return False
     if "question_sha256" in plan and plan["question_sha256"] != fingerprint(
         project / "question.md"
@@ -138,6 +157,9 @@ def check_context(project, plan, selected, report, args):
     ).expanduser()
     workspace = args.context.expanduser() if args.context else project
     stages = [s for s in plan["steps"] if not args.stage or s["stage"] == args.stage]
+    candidate = getattr(args, "candidate", None)
+    if candidate:
+        stages = [candidate_step(project, s, candidate) for s in stages]
     engine_check = cache(lambda: probe(home, args.image))
     packages = cache(lambda full: studio_check(home, full))
 
@@ -259,6 +281,8 @@ def check_context(project, plan, selected, report, args):
                         "Study incomplete or out of date. Inspect train plan before execution",
                     )
                 else:
+                    if candidate and study.get("track") != candidate:
+                        issue("check-study", "Study is not bound to this candidate")
                     if study["synthetic"]:
                         notes.append("Synthetic fixture only")
                     if study["kind"] != plan["workflow"]:
@@ -282,18 +306,31 @@ def check_context(project, plan, selected, report, args):
                     "Supply a training study or an existing experiment design",
                 )
         if key == "aris:result-to-claim":
-            review = review_context(project, getattr(args, "candidate", None))
+            review = review_context(project, candidate)
             if not review:
                 issue(
                     "needs-input",
                     "Bind the original contract and audit with evidence review or refresh changed sources",
                 )
             else:
+                notes.append(review_summary(review))
                 if review["status"] != "pass":
                     issue("check-audit", "Audit status · " + review["status"])
                 if not review["inputs_bound"]:
                     issue("unverified", "Audit not linked to input hashes")
                 if review["families"] != "distinct":
-                    notes.append("Review independence provisional")
+                    issue("unverified", "Review independence provisional")
+                if "claim_impacts" in review and (
+                    str(review["acceptance_status"]).casefold() != "accepted"
+                    or not review["claim_impacts"]
+                    or any(
+                        c["id"] == "unknown" or c["impact"].casefold() != "supported"
+                        for c in review["claim_impacts"]
+                    )
+                ):
+                    issue(
+                        "check-claims",
+                        "Check acceptance and claim support in the audit",
+                    )
         if notes:
             row["detail"] += ". " + ". ".join(dict.fromkeys(notes))

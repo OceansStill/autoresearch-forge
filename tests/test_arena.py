@@ -113,7 +113,7 @@ class ArenaTests(unittest.TestCase):
 
     def test_convergent_drafts_are_retained(self):
         self.cli("prepare")
-        self.answers(("one", "two", " TWO  "))
+        self.answers(("one", "two", "two"))
         self.cli("compare")
         self.assertIn("convergence", (self.round / "review.md").read_text())
         record = json.loads(

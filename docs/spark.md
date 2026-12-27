@@ -76,4 +76,24 @@ python3 forge.py arena prepare "$p" replay-review --mode external --stage propos
 python3 forge.py arena compare "$p" replay-review
 ```
 
-The comparison packet also includes `question.md`. Use a separate historical project if the current question reveals later evidence. An unsigned summary alone cannot establish execution. Keep the original traces. Compare the distinctive prediction, strongest rival and whether the design can reveal the predicted effect. Report ties and missing evidence. Validate actual utility separately with matched training.
+A Spark source supplies the fixed problem and shared material. The reviewer does not receive the author instructions or the broader project question. Check other sources for identifiers and later evidence. An unsigned summary alone cannot establish execution. Keep the original traces. Compare the distinctive prediction, strongest rival and whether the design can reveal the predicted effect. Report ties and missing evidence. Validate actual utility separately with matched training.
+
+## Change direction with evidence
+
+Take the same two observations into question discovery and design. After `atlas fetch`, use these commands with the architecture project above.
+
+```bash
+python3 forge.py step "$p" directions --atlas latent-orbits latent-overthinking
+python3 forge.py spark prepare "$p" trajectories --atlas latent-orbits latent-overthinking \
+  --problem "When could changing a trajectory preserve a correct answer without suppressing corrections?"
+```
+
+The first ID is the anchor. Forge finds common diagnostic references with each additional observation and shows what was measured, on which objects and under which conditions. Without a shared diagnostic it asks which common measurement could make the comparison meaningful. A single ID invites rival explanations for one observation. The output carries the Atlas revision and `reading_only` status. A shared diagnostic cannot establish causality.
+
+For example, measure the return of the full state and the correctness of a paired readout on the same examples. Check changes at equal update size. If a return can occur without a readout change, which quantity would a proposed method need to preserve? Ask each author to derive an operation, its limiting case and a control that could reproduce its effect. The actual measurement and derivation remain research tasks.
+
+After a study, use [evidence learn](evidence.md) to link the observation to a revised prediction. Inspect `step "$p" directions` or the decision step in a full plan. An implementation failure points to the missing comparison. A short learning window leaves the long-run question open. A reversal prompts a comparison of early and late effects. With repeated comparable misses, consider a new question that drops the common premise.
+
+To test a revision, pass the ID from `python3 forge.py evidence list "$p"` to `spark prepare "$p" revised --lesson ID --problem "…"`. Check for solution hints in the revision first. Do not include the lesson when the goal is independent rediscovery. Forge checks original source hashes and preserves the scope, limitations and origin of the lesson in the local brief. Changed or declared synthetic lessons cannot enter through this option. Researcher notes remain interpretations.
+
+`spark/ROUND/shared.md` contains the common question and selected material, without the author's premise or generation instructions. Each author receives its own brief. The native query includes only the fixed question and that author's premise. Keep private evidence local. For a historical run with `--as-of`, use `--source` with reviewed pre-cutoff files, since current Atlas entries and lessons may reveal later results. To evaluate actual outputs, use [paired review](discovery.md#paired-review-across-problems).

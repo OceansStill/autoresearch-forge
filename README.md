@@ -1,10 +1,12 @@
 # AutoResearch Forge
 
-**v3.5.0 · Choose skills for a research question and combine them across plugins in the same step.**
+**v3.6.0 · Choose skills for a research question and combine them across plugins in the same step.**
 
 [中文说明](README.zh-CN.md) · [Idea Spark](#idea-spark) · [Forge Atlas](#forge-atlas) · [Workflow design sources](#workflow-design-sources) · [Research workflow](#research-workflow) · [Install](#build-and-install) · [Try a project](#try-a-project) · [Changes](CHANGELOG.md) · [Cite Forge](CITATION.cff) · [BibTeX](references.bib) · [Credits](NOTICE.md) · [Licensing](LICENSE.md)
 
 Suppose an optimizer wins early in training and falls behind later. What would distinguish a better update rule from a learning rate that simply suits the first few steps? Forge gives Codex tools to develop competing explanations, check related work, design a matched test and remember what the result actually showed.
+
+**New in v3.6**　[Turn observations into a testable question](docs/spark.md#change-direction-with-evidence) and carry a scoped lesson into independent drafts. [Compare two unsigned outputs](docs/discovery.md#paired-review-across-problems) across problems, [bind studies to candidates](docs/evidence.md) and [inspect native search and final evaluation](docs/training.md#keep-a-native-agentic-scientist-campaign-together). Existing projects can keep their plans.
 
 ## Skill sources
 
@@ -37,30 +39,21 @@ For the optimizer question, derive the update rule with `aris:formula-derivation
 
 ```mermaid
 flowchart TD
-    Q["Research question"] --> P["Match a template<br/>or choose skills"]
-    K["Catalog<br/>Capability and host"] --> P
-    P --> F["forge-plan.json<br/>Skills and handoffs"]
-    F --> G["Set a target<br/>Reframe and sharpen the question"]
-    F --> X["Mechanism<br/>LLM Phenomena Atlas"]
-    X --> I
-    G --> I["Orchestra + EvoSkills<br/>Explore competing explanations"]
-    G -.-> J["Optional Arena<br/>Independent drafts and blind review"]
-    I --> V["Fix the scientific problem<br/>Separate competing explanations"]
-    J -.-> V
-    V --> M["Original methods<br/>Independent Idea Spark drafts and ARIS derivation"]
-    M --> A["Model or optimizer<br/>Derive and design<br/>matched runs"]
-    F --> B["Theory<br/>Prove and check"]
-    F --> C["Campaign<br/>Task and budget"]
-    A --> D["Deliver the design"]
-    C --> D
-    D -->|Run authorized| E["Record runs<br/>Assess evidence"]
-    E --> R["ARIS audit and Orchestra synthesis"]
-    R --> W["Research Wiki<br/>Update predictions"]
-    B --> W
-    W -.-> G
-    W -.-> V
-    W -.-> H["Repeated misses<br/>Check the shared premise"]
-    H -.-> G
+    Q["Scientific goal and scope<br/>Choose skills by step"] --> D["Find a consequential question<br/>Orchestra and EvoSkills"]
+    P["Atlas observations and primary sources"] --> D
+    D --> H["Compare rival explanations<br/>Fix a question and a distinguishing observation"]
+    H --> M["Independent drafts and derivations<br/>Idea Spark and ARIS"]
+    M -.-> B["Optional blind Arena review<br/>Operations, predictions and controls"]
+    B -.-> N
+    M --> N["Novelty review and study design"]
+    N -->|Authorized| T["Matched candidate training<br/>Check the learning window"]
+    N -->|Authorized| C["Native Scientist v3 search<br/>Freeze and evaluate in isolation"]
+    T --> R["ARIS review and synthesis<br/>Separate integrity, acceptance and claims"]
+    C --> R
+    R --> W["Research Wiki<br/>Scope and prediction changes"]
+    W -.->|Insufficient training| N
+    W -.->|Repeated comparable misses| D
+    W -.->|New evidence separates rivals| H
     classDef default fill:#E5F2FF,stroke:#339CFF,color:#155892,stroke-width:1px,rx:14px,ry:14px,font-size:13px
 ```
 
@@ -172,6 +165,20 @@ python3 forge.py atlas browse atlas.html
 
 Only `atlas fetch` retrieves public data. Search and export run locally, with no vector database. For LLM questions, new architecture, optimizer and general plans can also include Atlas search and comparison. See [pinned data, local notes and transfer to a method study](docs/atlas.md). The reader has no public write path.
 
+### From observations to design
+
+When a hidden state returns near an earlier state, is the model more likely to spoil a correct answer? Match the same examples and check the measurement sites in the original studies. Then ask whether one effect can change independently. After building and running `atlas fetch`, try the following example.
+
+```bash
+p=../trajectory-study
+python3 forge.py init "$p" --question "Design a new architecture for a recurrent language model" --through design
+python3 forge.py step "$p" directions --atlas latent-orbits latent-overthinking
+python3 forge.py spark prepare "$p" first --atlas latent-orbits latent-overthinking \
+  --problem "How can later computation preserve correct answers without losing the ability to correct errors?"
+```
+
+This prepares independent briefs with the same reading leads. Once results are available, `step` suggests a follow-up based on the evidence. Insufficient exposure calls for a closer look at the predicted window. Repeated misses under comparable conditions invite a question free of the shared assumption. Use `--lesson ID` on a new `spark prepare` to test a particular revision.
+
 ### Start with the question
 
 Suppose two changes to an optimizer both help early and fade later. Which observation would separate a better update direction from a temporarily favorable step size? State the lasting gain worth pursuing and the accuracy or cost that must hold. Make the time of the comparison explicit before choosing an intervention.
@@ -201,6 +208,7 @@ python3 forge.py evidence candidate ../state-study scale \
   --prediction "Gains vanish after matching update size" --horizon "Compare the same two checkpoints"
 python3 forge.py step ../state-study proposal
 python3 forge.py step ../state-study design --candidate retain
+python3 forge.py train init ../state-study --candidate retain --learning-window 500 1000
 ```
 
 - A shared question can have several candidates. Select one with `--candidate` for separate handoffs from proposal to decision. Return to the overview when new evidence distinguishes the alternatives.
@@ -297,7 +305,7 @@ python3 forge.py doctor ../architecture-study --stage design
 - Native skills belong to an authorized application session or campaign phase. The entrypoint identifies the host. Forge never launches a campaign to access an internal skill or synchronizes private histories. If the optional runtime is missing, follow the setup below or use `--use evidence=aris:research-lit` in this example.
 - Start `codex` in `../architecture-study` and try “Follow forge-plan.json for design only. Match training budgets and propose an ablation that distinguishes mechanisms. Stop before training.” The project ignores all files in Git by default. Review the actual contents before sharing.
 
-**Migrating an existing project.** `status` reads v2, v3.0, v3.1, v3.2, v3.3 and v3.4 projects. `replan PROJECT --workflow auto` adopts current defaults and backs up the original stock guide. Review local skill selections first. Custom v3 guides remain in place. Projects with a custom guide and no plan require a manual merge. New projects include the read-only ARIS fanout role.
+**Migrating an existing project.** `status` reads v2, v3.0, v3.1, v3.2, v3.3, v3.4 and v3.5 projects. `replan PROJECT --workflow auto` adopts current defaults and backs up the original stock guide. Review local skill selections first. Custom v3 guides remain in place. Projects with a custom guide and no plan require a manual merge. New projects include the read-only ARIS fanout role.
 
 ## Runtime setup
 
