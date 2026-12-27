@@ -2,7 +2,7 @@
 
 **v3.2.0 · Choose skills for a research question and combine them across plugins in the same step.**
 
-[中文说明](README.zh-CN.md) · [Research workflow](#research-workflow) · [Install](#build-and-install) · [Try a project](#try-a-project) · [Changes](CHANGELOG.md) · [Cite Forge](CITATION.cff) · [BibTeX](references.bib) · [Credits](NOTICE.md) · [Licensing](LICENSE.md)
+[中文说明](README.zh-CN.md) · [Workflow design sources](#workflow-design-sources) · [Research workflow](#research-workflow) · [Install](#build-and-install) · [Try a project](#try-a-project) · [Changes](CHANGELOG.md) · [Cite Forge](CITATION.cff) · [BibTeX](references.bib) · [Credits](NOTICE.md) · [Licensing](LICENSE.md)
 
 Suppose an optimizer wins early in training and falls behind later. What would distinguish a better update rule from a learning rate that simply suits the first few steps? Forge gives Codex tools to develop competing explanations, check related work, design a matched test and remember what the result actually showed.
 
@@ -17,6 +17,18 @@ Suppose an optimizer wins early in training and falls behind later. What would d
 | [ARIS](https://github.com/wanshuiyin/Auto-claude-code-research-in-sleep) | 88 | Check novelty, audit experiments, evaluate claims and maintain the Research Wiki. |
 
 The [catalog](catalog/skills.tsv) labels **223 upstream skills** across ten capabilities. Codex can use 192 directly. The other 31 run inside their host applications, including two built into EvoScientist, 16 EvoSkills and 13 internal Agentic Scientist v3 skills. Two Forge launchers bring the catalog to **225 entries**, including **194 Codex entrypoints**. The builder writes each skill's source, path, capabilities and entrypoint to `build/marketplace/registry.json`.
+
+## Workflow design sources
+
+Alongside the five plugins above, Forge adapts selected ideas from three sources. Forge implements them in its own prompts and local commands. They require no additional installation and add no entries to the skill catalog.
+
+| Source | Ideas adopted | How Forge uses them |
+| --- | --- | --- |
+| Wishful Research | Set an ambitious research goal before choosing a method. | The [`wish` prompt](docs/discovery.md#compose-one-step) identifies a target, an early signal of progress and the outcomes that must hold. |
+| [pstack](https://github.com/cursor/plugins/tree/3f7f415a493a0d5d42c8a178469f0146e8e7f6a1/pstack) by Lauren Tan (poteto) | Reframe, Sharpen, Attack the Premise, No Prose and Arena | `reframe` and `sharpen` clarify the question. `attack-premise` revisits assumptions behind [repeated failures](docs/discovery.md#repeated-failures). [`audit-prompts`](docs/discovery.md#prompt-audit-and-ablation) locates repeated text. [`arena`](docs/discovery.md#independent-drafts) supports independent drafts and blind comparisons. |
+| [Ponytail](https://github.com/DietrichGebert/ponytail/tree/v5.3.3) by DietrichGebert | Avoid overengineering and speculative defensive code. | The `ponytail` prompt focuses implementation on the change needed to test the mechanism while preserving controls, regression checks and data protections. |
+
+See the [design credits](NOTICE.md#workflow-design-credits) and [Forge prompt definitions](forge_prompts.py).
 
 ## Research workflow
 
@@ -90,7 +102,7 @@ flowchart TD
 
 Suppose two changes to an optimizer both help early and fade later. Which observation would separate a better update direction from a temporarily favorable step size? State the lasting gain worth pursuing and the accuracy or cost that must hold. Make the time of the comparison explicit before choosing an intervention.
 
-Forge adds short prompts to relevant steps. Use `wish` to define the target, `reframe` to challenge a proposed fix and `sharpen` to identify a decisive observation. `ponytail` limits implementation changes while keeping scientific controls. Two documented misses can surface `attack-premise` in `step`. These [Forge instructions](docs/discovery.md) add no stages or plugin dependencies.
+If two distinct changes miss the same prediction under comparable conditions, `forge.py step` can flag the [shared premise](docs/discovery.md#repeated-failures) and link both records. In this example, check whether the early lead actually predicts a lasting gain before trying a third change.
 
 ```bash
 python3 forge.py plan --question "Only reframe the research question about this optimizer"

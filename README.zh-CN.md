@@ -2,7 +2,7 @@
 
 **v3.2.0 · 按研究问题挑选技能，把不同插件的技能组合在同一步。**
 
-[English](README.md) · [科研工作流](#科研工作流) · [构建和安装](#构建和安装) · [试用项目](#试用一个研究项目) · [更新记录](CHANGELOG.md) · [引用 Forge](CITATION.cff) · [BibTeX](references.bib) · [作者与改动声明](NOTICE.md) · [许可说明](LICENSE.md)
+[English](README.md) · [工作流设计来源](#工作流设计来源) · [科研工作流](#科研工作流) · [构建和安装](#构建和安装) · [试用项目](#试用一个研究项目) · [更新记录](CHANGELOG.md) · [引用 Forge](CITATION.cff) · [BibTeX](references.bib) · [作者与改动声明](NOTICE.md) · [许可说明](LICENSE.md)
 
 假设一个新优化器在训练初期领先，随后却落后了。是更新规则本身有优势，还是学习率恰好适合最初几步？可以让 Codex 提出竞争解释，查找最接近的论文，设计能区分两种解释的实验，并把证据保留给下次研究。
 
@@ -17,6 +17,18 @@
 | [ARIS](https://github.com/wanshuiyin/Auto-claude-code-research-in-sleep) | 88 | 查新、审计实验、核对结论、维护 Research Wiki |
 
 [技能目录](catalog/skills.tsv)按 10 类能力标注了 **223 个上游技能**。其中 192 个可以直接在 Codex 中使用，另有 31 个在原生程序内使用，包括 EvoScientist 内置的 2 个、16 个 EvoSkills 和 Agentic Scientist v3 内部的 13 个。加上 Forge 提供的两个应用启动入口，目录共 **225 项**，其中 **194 个 Codex 入口**。构建会生成 `build/marketplace/registry.json`，保留每项的来源、路径、能力和调用入口。
+
+## 工作流设计来源
+
+除上面的五个插件外，Forge 还借鉴了以下三个来源。Forge 选取其中适合科研的做法，写成内置提示词和本地命令。无需额外安装插件，技能目录仍为 225 项。
+
+| 来源 | 借鉴的能力 | 在 Forge 中的实现 |
+| --- | --- | --- |
+| Wishful Research | 许愿式科研，先明确想突破的目标，再选择方法 | [`wish` 提示词](docs/discovery.md#compose-one-step)帮助定义目标、早期进展信号和不能牺牲的指标。 |
+| [pstack](https://github.com/cursor/plugins/tree/3f7f415a493a0d5d42c8a178469f0146e8e7f6a1/pstack)（Lauren Tan，poteto，土豆姐） | Reframe、Sharpen、Attack the Premise、No Prose、Arena | `reframe` 和 `sharpen` 澄清问题。`attack-premise` 提醒研究者复查[反复失败的共同前提](docs/discovery.md#repeated-failures)。[`audit-prompts`](docs/discovery.md#prompt-audit-and-ablation) 定位重复提示词。[`arena`](docs/discovery.md#independent-drafts) 支持独立构思与匿名盲评。 |
+| [Ponytail](https://github.com/DietrichGebert/ponytail/tree/v5.3.3)（DietrichGebert） | 减少过度工程和针对假想问题的防御性代码 | `ponytail` 在实现阶段引导研究者只改动检验机制所需的代码，保留实验对照、回归检查和数据保护。 |
+
+详见[设计来源与署名](NOTICE.md#workflow-design-credits)和 [Forge 提示词定义](forge_prompts.py)。
 
 ## 科研工作流
 
@@ -90,7 +102,7 @@ flowchart TD
 
 假设两次优化器改动都只在训练早期领先。先明确希望哪项收益持续到什么时候，以及哪些精度或成本不能牺牲。再问，如果把每步更新幅度配平，优势还会持续吗？这样就能区分更新方向带来的收益和步长暂时合适这两种解释。
 
-Forge 在相关步骤中按需加入短提示。`wish` 定义目标，`reframe` 让问题脱离预设解法，`sharpen` 明确哪条观测能区分解释。实现时，`ponytail` 让改动集中在待验证的机制上，保留科学对照。两种不同改动在同一范围内未能兑现同一预测时，`step` 可提示 `attack-premise`，重新检查共同前提。这些 [Forge 提示](docs/discovery.md)沿用已有步骤，无需额外安装插件。
+如果两种不同改动在相同条件下都未能兑现同一预测，`forge.py step` 会提示复查[共同前提](docs/discovery.md#repeated-failures)，并关联两份记录。在这个例子中，尝试第三种改动前，先检查早期领先能否预测长期收益。
 
 ```bash
 python3 forge.py plan --question "只重构研究问题，为什么优化器的优势随训练消失？"
