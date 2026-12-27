@@ -42,7 +42,7 @@ class MarketplaceTests(unittest.TestCase):
     def test_registration(self):
         self.assertEqual(self.manifest["name"], "autoresearch-forge")
         entries = self.manifest["plugins"]
-        self.assertCountEqual([p["name"] for p in entries], TERMS)
+        self.assertCountEqual([p["name"] for p in entries], [*TERMS, build.ATLAS])
         for item in entries:
             name = item["name"]
             self.assertEqual(
@@ -52,10 +52,12 @@ class MarketplaceTests(unittest.TestCase):
             adapter = read_json(directory / "plugin.json")
             codex = read_json(directory / ".codex-plugin/plugin.json")
             self.assertEqual(codex["name"], name)
-            self.assertEqual(codex["version"], "3.2.0")
+            self.assertEqual(codex["version"], "3.3.0")
             self.assertEqual(
                 codex["license"],
-                PINS[build.COLLECTIONS.get(name, "agsci" if name == V3 else name)][
+                "LicenseRef-Forge"
+                if name == build.ATLAS
+                else PINS[build.COLLECTIONS.get(name, "agsci" if name == V3 else name)][
                     "license"
                 ],
             )
@@ -73,6 +75,7 @@ class MarketplaceTests(unittest.TestCase):
             (V3, 3),
             (ORCHESTRA, 98),
             (STUDIO, 4),
+            (build.ATLAS, 3),
         ):
             docs = list((PLUGINS / name / "skills").glob("*/SKILL.md"))
             self.assertEqual(len(docs), total)

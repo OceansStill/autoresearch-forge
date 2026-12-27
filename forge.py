@@ -17,6 +17,7 @@ import forge_training
 import forge_evidence
 import forge_prompts
 import forge_arena
+import forge_atlas
 from forge_plan import STAGES, WORKFLOWS, binding, compose, validate_plan
 from forge_recipes import RECIPES
 from forge_registry import CAPABILITIES
@@ -91,6 +92,18 @@ def show_step(project, plan, name, as_json):
     if not step:
         raise ValueError(f"No {name} step in this project plan")
     context = forge_evidence.step_context(project, name)
+    atlas = None
+    if any(s["id"] == "forge-atlas:phenomena-search" for s in step["skills"]):
+        try:
+            snapshot = forge_atlas.load()
+            question = (
+                (project / "question.md")
+                .read_text(encoding="utf-8")
+                .removeprefix("# Research question\n\n")
+            )
+            atlas = {"revision": snapshot.sha, "matches": snapshot.search(question, 4)}
+        except (ValueError, OSError) as error:
+            atlas = {"unavailable": str(error)}
     stale = [
         path
         for path in [*step["inputs"], step["output"]]
@@ -100,6 +113,8 @@ def show_step(project, plan, name, as_json):
         record = dict(step)
         if context:
             record["evidence_context"] = context
+        if atlas:
+            record["atlas"] = atlas
         if stale:
             record["recheck"] = stale
         print(dump(record), end="")
@@ -112,6 +127,17 @@ def show_step(project, plan, name, as_json):
         print("Changed scope · recheck before reuse · " + ", ".join(stale))
     if context:
         print(context)
+    if atlas:
+        if "unavailable" in atlas:
+            print("Optional Atlas lookup · " + atlas["unavailable"])
+        else:
+            print(
+                f"Atlas reading leads · {atlas['revision'][:12]} · verify scope and sources"
+            )
+            for hit in atlas["matches"]:
+                print(f"  {hit['id']} · {hit['name']} · {hit['zh'] or hit['summary']}")
+            if not atlas["matches"]:
+                print("No lexical match. Try 'atlas search' with a synonym.")
     for skill in step["skills"]:
         print("  • " + skill_label(skill))
     if any(skill["kind"].endswith("-native") for skill in step["skills"]):
@@ -278,6 +304,7 @@ def arguments():
     forge_evidence.register(commands)
     forge_prompts.register(commands)
     forge_arena.register(commands)
+    forge_atlas.register(commands, save=forge_evidence.save_atlas)
     commands.add_parser("workflows", help="List built-in plans and stage names")
     catalog = commands.add_parser("skills", help="Search skill IDs and descriptions")
     catalog.add_argument("search", nargs="?", default="")

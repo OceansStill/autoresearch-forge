@@ -460,6 +460,39 @@ def _save(root, kind, data, src):
     print(f"{key}  {kind}  {data['status']}")
 
 
+def save_atlas(project, data, body):
+    """Keep only selected reading material, separate from observations and verdicts."""
+    root = project.expanduser().resolve()
+    src = Sources(root)
+    src.add("question.md")
+    plan = _read(_inside(root, "forge-plan.json"))
+    if plan.get("question_sha256") != src.files["question.md"]:
+        raise ValueError(
+            "Replan for the current question before saving Atlas reading notes"
+        )
+    wiki = _inside(root, "research-wiki")
+    if not wiki.is_dir():
+        raise ValueError("Expected a Forge project with Research Wiki")
+    digest = hashlib.sha256(body.encode()).hexdigest()
+    folder = _inside(root, "research-wiki/atlas")
+    folder.mkdir(exist_ok=True)
+    path = _inside(root, folder / f"{data['revision'][:12]}-{digest[:16]}.md")
+    if not path.exists():
+        with path.open("x", encoding="utf-8") as out:
+            out.write(body)
+    note = src.add(path, digest)
+    entry = dict(
+        status="reading_only",
+        revision=data["revision"],
+        note=note,
+        entries=[row["id"] for row in data["entries"]],
+        repository=data["repository"],
+    )
+    if not any(e["kind"] == "atlas" and e["files"] == src.files for e in _events(root)):
+        _save(root, "atlas", entry, src)
+    print(note)
+
+
 def _export(root, args):
     event = next(
         (e for e in _events(root) if e["id"] == args.id and e["kind"] == "learn"), None
@@ -524,6 +557,10 @@ def step_context(project, stage):
         if cue:
             lines.append(cue)
     for kind, use in (
+        (
+            "atlas",
+            {"directions", "evidence", "proposal", "design", "decision", "memory"},
+        ),
         ("spark", {"proposal", "novelty", "design", "decision"}),
         ("review", {"decision", "memory", "writing"}),
         ("learn", {"directions", "evidence", "proposal", "design", "memory"}),
@@ -537,7 +574,11 @@ def step_context(project, stage):
                 lines.append(f"Changed evidence · {ref}. Recheck before use.")
                 continue
             lines.append(f"Local {kind} evidence · {event['status']} · {ref}")
-            if kind == "spark":
+            if kind == "atlas":
+                lines.append(
+                    f"Atlas reading · {event['note']} · {event['revision'][:12]}. Check the primary evidence before transfer."
+                )
+            elif kind == "spark":
                 if event["status"] != "proposal_only":
                     lines.append(
                         "Retain this as a diagnostic record only. No validated proposal."

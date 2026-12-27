@@ -122,6 +122,9 @@ evoskills:paper-review	evo-native	writing,validation	Stress-test a manuscript be
 evoskills:paper-writing	evo-native	writing	Develop individual sections of an academic paper.
 evoskills:research-ideation	evo-native	discovery,ideation	Generate and compare ideas from multiple research perspectives.
 evoskills:research-survey	evo-native	discovery,writing	Synthesize collected papers into a literature survey.
+forge-atlas:phenomena-connect	codex	discovery,ideation,validation,design	Compare linked LLM phenomena, evidence boundaries and discriminating measurements.
+forge-atlas:phenomena-search	codex	discovery,validation,design	Find LLM observations, primary papers and diagnostic methods in a pinned Atlas snapshot.
+forge-atlas:phenomena-to-mechanism	codex	ideation,theory,design	Derive opposing predictions and candidate architecture or optimizer hypotheses from reported phenomena.
 orchestra-ai-research:academic-plotting	codex	writing	Plot research findings for publication.
 orchestra-ai-research:ara-compiler	codex	memory	Organize research inputs into structured ARA records.
 orchestra-ai-research:ara-research-manager	codex	memory	Record decisions and evidence after a research task.

@@ -1,8 +1,8 @@
 # AutoResearch Forge
 
-**v3.2.0 · 按研究问题挑选技能，把不同插件的技能组合在同一步。**
+**v3.3.0 · 按研究问题挑选技能，把不同插件的技能组合在同一步。**
 
-[English](README.md) · [工作流设计来源](#工作流设计来源) · [科研工作流](#科研工作流) · [构建和安装](#构建和安装) · [试用项目](#试用一个研究项目) · [更新记录](CHANGELOG.md) · [引用 Forge](CITATION.cff) · [BibTeX](references.bib) · [作者与改动声明](NOTICE.md) · [许可说明](LICENSE.md)
+[English](README.md) · [Forge Atlas](#forge-atlas) · [工作流设计来源](#工作流设计来源) · [科研工作流](#科研工作流) · [构建和安装](#构建和安装) · [试用项目](#试用一个研究项目) · [更新记录](CHANGELOG.md) · [引用 Forge](CITATION.cff) · [BibTeX](references.bib) · [作者与改动声明](NOTICE.md) · [许可说明](LICENSE.md)
 
 假设一个新优化器在训练初期领先，随后却落后了。是更新规则本身有优势，还是学习率恰好适合最初几步？可以让 Codex 提出竞争解释，查找最接近的论文，设计能区分两种解释的实验，并把证据保留给下次研究。
 
@@ -15,12 +15,13 @@
 | [ResearchStudio Idea](https://github.com/microsoft/ResearchStudio/tree/e1aa159942687f5828b935eace36c02fb64ad7f3/ResearchStudio-Idea) | 4 | 用 Idea Spark 深入发展一个方案，检索论文、核对重合度，按需评价方案 |
 | [Agentic Scientist v3](https://github.com/SakanaAI/AI-Scientist-v3) | 3 | 准备实验任务、预览、执行已授权的实验、查看结果 |
 | [ARIS](https://github.com/wanshuiyin/Auto-claude-code-research-in-sleep) | 88 | 查新、审计实验、核对结论、维护 Research Wiki |
+| [Forge Atlas](docs/atlas.md) | 3 | 检索大模型现象、联系不同观测、推导能被检验的机制 |
 
-[技能目录](catalog/skills.tsv)按 10 类能力标注了 **223 个上游技能**。其中 192 个可以直接在 Codex 中使用，另有 31 个在原生程序内使用，包括 EvoScientist 内置的 2 个、16 个 EvoSkills 和 Agentic Scientist v3 内部的 13 个。加上 Forge 提供的两个应用启动入口，目录共 **225 项**，其中 **194 个 Codex 入口**。构建会生成 `build/marketplace/registry.json`，保留每项的来源、路径、能力和调用入口。
+[技能目录](catalog/skills.tsv)涵盖 **五个科研框架和一个 Forge 自研连接器**。223 个上游技能中，192 个可以直接用于 Codex，31 个在原生程序内使用。加上两个应用启动入口和三个 Atlas 技能，目录共 **228 项**，其中 **197 个 Codex 入口**。构建生成的 `build/marketplace/registry.json` 记录了每项的来源、路径和能力。
 
 ## 工作流设计来源
 
-除上面的五个插件外，Forge 还借鉴了以下三个来源。Forge 选取其中适合科研的做法，写成内置提示词和本地命令。无需额外安装插件，技能目录仍为 225 项。
+Forge 还从以下三个来源借鉴适合科研的做法，写成内置提示词和本地命令。它们无需额外安装，也不重复计入技能目录。
 
 | 来源 | 借鉴的能力 | 在 Forge 中的实现 |
 | --- | --- | --- |
@@ -40,6 +41,8 @@ flowchart TD
     K["技能目录<br/>按能力、来源筛选"] --> P
     P --> F["forge-plan.json<br/>技能与交接文件"]
     F --> G["设定研究目标<br/>重述问题并明确判别标准"]
+    F --> X["机制研究<br/>LLM Phenomena Atlas"]
+    X --> I
     G --> I["Orchestra + EvoSkills<br/>发散问题与竞争解释"]
     G -.-> J["可选 Arena<br/>独立构思与盲评"]
     J -.-> I
@@ -65,7 +68,7 @@ flowchart TD
 | --- | --- |
 | `architecture` | 架构创新。结合 Idea Spark 与公式推导，设计从初始化开始的配平训练和消融。 |
 | `optimizer` | 优化器。推导更新规则，对照更新幅度、调参预算和不同训练时长。 |
-| `mechanism` | 机制分析。把现象分析、配对干预和信号恢复实验放在一起。 |
+| `mechanism` | 从观测到的现象出发，核对原始证据的适用范围，用配对干预区分竞争解释。 |
 | `theory` | 理论研究。推导、写证明和独立检查，省去实验设计与运行。 |
 | `improvement` | 改进现有方法。从已有失败样例出发，比较简单修正和回归风险。 |
 | `campaign` | 实验搜索。从任务设计开始，区分搜索分数与隔离终评。 |
@@ -97,6 +100,43 @@ flowchart TD
 ```
 
 </details>
+
+### Forge Atlas
+
+增加循环次数后准确率持平，答对的还是同一批题吗？先逐题统计改对和改错的数量。即使每题的答案都没变，隐状态是否收敛、后续计算是否仍有作用，也需要单独检验。还可以对照[答案保持的鉴别方法](https://github.com/OceansStill/llm-phenomena-atlas/blob/082dfd947e4a6d970684adcde3083bd5eb058208/differential-diagnosis.md#loop)和[隐状态轨迹是否具有计算功能](https://github.com/OceansStill/llm-phenomena-atlas/blob/082dfd947e4a6d970684adcde3083bd5eb058208/open-questions.md#trajectory)，寻找能区分两种解释的证据。
+
+[LLM Phenomena Atlas](https://github.com/OceansStill/llm-phenomena-atlas/tree/082dfd947e4a6d970684adcde3083bd5eb058208) 独立维护。默认版本包含 66 项现象、16 种诊断、79 篇论文及技术报告、98 条有向引用、82 条诊断引用和 6 个开放问题。项目自己的假说、实验和裁决留在本地 Research Wiki。
+
+| 新建 `mechanism` 项目的步骤 | Forge Atlas 技能 | 在这一步做什么 |
+| --- | --- | --- |
+| `directions` | `phenomena-search` | 检索相近现象，找出模型、任务或测量口径的关键差异。 |
+| `evidence` | `phenomena-connect` | 对照论文和诊断方法，寻找现象间的联系、表面矛盾和能导出不同预测的解释。 |
+| `proposal` | `phenomena-to-mechanism` | 推导机制，设计判别实验，说明在什么条件下值得研究新架构或优化器。 |
+
+```mermaid
+flowchart TD
+    O["科学问题或异常观测"] --> A["只读 Atlas 快照"]
+    A --> S["检索相关现象，核对原始论文与证据范围"]
+    S --> C["比较关联和矛盾，提出竞争解释"]
+    C --> M["推导数学机制与不同预测"]
+    M --> T["设计能区分解释的实验"]
+    T -->|获授权后验证| D{"证据支持什么？"}
+    D --> E["解释已有现象或记录新观测"]
+    D --> P["候选架构或优化器"]
+    P --> V["获授权后进行配平训练与验证"]
+    V --> W["本地 Research Wiki"]
+    E --> W
+    W -.->|经核实后另行提议更新| A
+```
+
+```bash
+python3 forge.py atlas fetch
+python3 forge.py atlas search "循环次数增加后准确率没有提高"
+python3 forge.py atlas connect latent-overthinking latent-orbits cyclic-fixed-points
+python3 forge.py atlas browse atlas.html
+```
+
+只有 `atlas fetch` 下载公开数据。搜索和导出都在本地完成，无需向量数据库。其他工作流可按步骤选用这三个技能。详见[固定数据版本、保存参考笔记与转入方法研究](docs/atlas.md)。Forge 不会自动向公共图谱写入内容。
 
 ### 从科研目标出发
 
@@ -162,6 +202,7 @@ codex plugin add evoscientist@autoresearch-forge
 codex plugin add researchstudio-idea@autoresearch-forge
 codex plugin add agentic-scientist-v3@autoresearch-forge
 codex plugin add aris@autoresearch-forge
+codex plugin add forge-atlas@autoresearch-forge
 codex plugin list --marketplace autoresearch-forge --json
 ```
 
@@ -201,7 +242,7 @@ python3 forge.py doctor ../architecture-study --stage design
 - 原生技能须在相应应用的授权会话或实验阶段使用。目录中的宿主入口仅标明访问方式。Forge 不会为某个内部技能启动整个实验，也不会自动同步私人历史。若缺少可选运行环境，可按下方说明安装，或用 `--use evidence=aris:research-lit` 调整此例。
 - 在 `../architecture-study` 启动 `codex` 后，可以请它“按照 forge-plan.json，只做 design，给出配平训练预算和区分机制的消融，不启动训练”。项目默认通过 `.gitignore` 忽略全部内容，分享前请检查实际文件。
 
-**旧项目迁移**。`status` 支持 v2、v3.0 和 v3.1。核对自选技能后，用 `replan PROJECT --workflow auto` 采用新版默认组合并备份未修改的旧版指引。v3 的自定义指引保留原样。无计划且有自定义指引的旧项目需手动合并。新项目会写入 ARIS 只读角色文件。
+**旧项目迁移**。`status` 支持 v2、v3.0、v3.1 和 v3.2。核对自选技能后，用 `replan PROJECT --workflow auto` 采用新版默认组合并备份未修改的旧版指引。v3 的自定义指引保留原样。无计划且有自定义指引的旧项目需手动合并。新项目会写入 ARIS 只读角色文件。
 
 ## 额外运行环境
 

@@ -6,7 +6,7 @@ import re
 from typing import NamedTuple
 
 
-VERSION = "3.2.0"
+VERSION = "3.3.0"
 CATALOG = Path(__file__).resolve().parent / "catalog/skills.tsv"
 CAPABILITIES = (
     "discovery",
@@ -24,6 +24,7 @@ EVO = "evoscientist"
 V3 = "agentic-scientist-v3"
 LAUNCHERS = {f"{EVO}:{EVO}", f"{V3}:{V3}"}
 SOURCES = {
+    "forge-atlas": "forge",
     "aris": "aris",
     "orchestra-ai-research": "orchestra",
     "researchstudio-idea": "researchstudio",
@@ -102,7 +103,7 @@ def build_registry(market: Path, pins: dict) -> dict:
             raise ValueError(f"Duplicate skill: {identifier}")
         namespace, slug = identifier.split(":")
         source = SOURCES.get(namespace)
-        if source not in pins:
+        if source != "forge" and source not in pins:
             raise ValueError(f"Unknown source for {identifier}")
         if identifier in direct:
             expected = "launcher" if identifier in LAUNCHERS else "codex"

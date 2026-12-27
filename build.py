@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Build the five AutoResearch Forge plugins from pinned Git revisions."""
+"""Build five research integrations and the Forge Atlas connector."""
 
 import argparse
 import io
@@ -23,7 +23,8 @@ V3 = "agentic-scientist-v3"
 ORCHESTRA = "orchestra-ai-research"
 STUDIO = "researchstudio-idea"
 COLLECTIONS = {ORCHESTRA: "orchestra", STUDIO: "researchstudio"}
-COUNTS = {"aris": 88, "evoscientist": 1, V3: 3, ORCHESTRA: 98, STUDIO: 4}
+ATLAS = "forge-atlas"
+COUNTS = {"aris": 88, "evoscientist": 1, V3: 3, ORCHESTRA: 98, STUDIO: 4, ATLAS: 3}
 
 
 def write(path, value):
@@ -211,6 +212,17 @@ def build(output, sources=None):
             manifests(dest, name)
             if name == "aris":
                 aris(dest, work, sources)
+            elif name == ATLAS:
+                for doc in (ADAPTERS / name / "skills").glob("*/SKILL.md"):
+                    write(
+                        dest / "skills" / doc.parent.name / doc.name, doc.read_bytes()
+                    )
+                write(dest / "scripts/atlas.py", (ROOT / "forge_atlas.py").read_bytes())
+                write(
+                    dest / "scripts/atlas_view.html",
+                    (ADAPTERS / name / "atlas_view.html").read_bytes(),
+                )
+                write(dest / "LICENSE", (ROOT / "LICENSE.md").read_bytes())
             elif name in COLLECTIONS:
                 # Run the local Forge adapter. Only read data from the upstream archive.
                 assemble = runpy.run_path(str(ADAPTERS / name / "adapter.py"))[

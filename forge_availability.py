@@ -79,6 +79,11 @@ def inspect_skills(skills, marketplace, pins, home=None):
             return "mismatch", "Skill path does not match registry layout"
         if not (marketplace / entry).is_file():
             return "missing", f"Missing Codex entrypoint {skill['entrypoint']}"
+        if (
+            provider == "forge-atlas"
+            and not (marketplace / "plugins" / provider / "scripts/atlas.py").is_file()
+        ):
+            return "missing", "Atlas reader missing from marketplace"
         if provider in RUNTIMES:
             problem = runtime(provider)
             if problem:

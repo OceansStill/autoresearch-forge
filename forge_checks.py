@@ -12,6 +12,7 @@ from adapters.container_host import probe
 from forge_evidence import review_context
 from forge_plan import STAGES
 import forge_training
+import forge_atlas
 
 
 def fingerprint(path):
@@ -140,6 +141,17 @@ def check_context(project, plan, selected, report, args):
     engine_check = cache(lambda: probe(home, args.image))
     packages = cache(lambda full: studio_check(home, full))
 
+    @cache
+    def atlas_state():
+        try:
+            info = forge_atlas.load().stats()
+            return (
+                None,
+                f"Atlas {info['revision'][:12]} · {info['phenomena']} phenomena",
+            )
+        except (OSError, ValueError) as error:
+            return "needs-input", str(error)
+
     def has(root, name):
         file = root / name
         return file.is_file() and file.stat().st_size > 0
@@ -177,6 +189,12 @@ def check_context(project, plan, selected, report, args):
                     "Recheck after plan or question change · " + ", ".join(stale),
                 )
 
+        if skill["provider"] == "forge-atlas":
+            state, detail = atlas_state()
+            if state:
+                issue(state, detail)
+            else:
+                notes.append(detail)
         if skill["provider"] == "researchstudio-idea" and slug in {
             "idea-spark",
             "scoop-check",

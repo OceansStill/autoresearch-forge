@@ -167,16 +167,20 @@ RECIPES = {
     },
     "mechanism": {
         "directions": step(
-            "State the observed phenomenon and competing causal explanations before changing the model.",
+            "Start from the observation. For an LLM, find relevant Atlas entries and a mismatch in scope. Keep rival explanations open.",
+            "forge-atlas:phenomena-search",
             "orchestra-ai-research:brainstorming-research-ideas",
         ),
         "evidence": step(
-            "Trace the observation to individual examples and existing measurements. Check for scoring or selection effects.",
+            "Check original papers, measurement sites and individual examples. Compare related phenomena and resolve apparent contradictions. Check for scoring or selection effects.",
+            "forge-atlas:phenomena-connect",
             "aris:analyze-results",
         ),
         "proposal": step(
-            "Describe the causal path and derive opposing predictions for removing and restoring a suspected signal.",
+            "Derive the proposed mechanism and opposing predictions for a matched intervention. Identify any assumptions a new architecture or optimizer could change.",
+            "forge-atlas:phenomena-to-mechanism",
             "researchstudio-idea:idea-spark",
+            "aris:formula-derivation",
         ),
         "novelty": novelty(
             "Identify prior experiments on the same causal path and compare intervention sites and controls."
@@ -194,7 +198,7 @@ RECIPES = {
             "Distinguish evidence for a causal contribution from generic sensitivity to perturbation. State the scope of the probe."
         ),
         "memory": archive(
-            "Record the surviving explanations and the observation that would separate them."
+            "Record the surviving explanations, any new observations and a test that separates them. Keep possible method transfers local and leave the Atlas unchanged."
         ),
     },
     "theory": {
@@ -303,7 +307,8 @@ _CUES = (
     ("theory", "理论|数学推导|theory|theoretical"),
     (
         "mechanism",
-        "为什么|为何|机制|机理|现象|因果|why|explain|mechanism|phenomenon|causal",
+        "为什么|为何|机制|机理|现象|因果|why|explain|mechanism|phenomenon|phenomena|causal|"
+        "循环次数增加|增加循环次数|多跑几轮|latent orbits|latent overthinking|cyclic fixed points",
     ),
     ("improvement", "改进|提升|调优|improve|improvement|optimize|optimise|regression"),
 )

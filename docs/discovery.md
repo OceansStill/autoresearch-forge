@@ -14,7 +14,7 @@ python3 forge.py replan ../demo --prompt directions=wish,reframe,sharpen
 python3 forge.py step ../demo directions --json
 ```
 
-The first command previews a goal alone. The project uses a broader question. Forge writes original short prompts alongside each step's plugin skills in `forge-plan.json`. See [design credits](../NOTICE.md#workflow-design-credits). The five plugins and their native skill IDs are unchanged.
+The first command previews a goal alone. The project uses a broader question. Forge writes original short prompts alongside each step's plugin skills in `forge-plan.json`. See [design credits](../NOTICE.md#workflow-design-credits). For a reported LLM phenomenon, the optional [Atlas connector](atlas.md) can supply observations and controls.
 
 | Prompt | Purpose | Default placement |
 | --- | --- | --- |

@@ -1,5 +1,12 @@
 # AutoResearch Forge changes
 
+## 3.3.0
+
+- Add [Forge Atlas](docs/atlas.md), an optional sixth plugin with three original skills for finding phenomena, comparing evidence and deriving testable mechanisms. The catalog now contains 228 entries, including 197 Codex entrypoints.
+- Connect new `mechanism` plans to the three skills. Other workflows can opt in by step. Carry selected references to architecture or optimizer design under the same question. Existing projects keep their selections until explicitly replanned.
+- Read a separate, pinned [LLM Phenomena Atlas](https://github.com/OceansStill/llm-phenomena-atlas/tree/082dfd947e4a6d970684adcde3083bd5eb058208) snapshot. Search locally in English and Chinese, inspect directed references, and export a standalone browser or question-bound local Wiki notes. Only `atlas fetch` contacts the source repository.
+- Build in a fresh directory and register the new marketplace as described in the [installation guide](README.md#build-and-install). No data download is required to build or run the offline tests.
+
 ## 3.2.0
 
 - Define the goal independently of the proposed fix. Scope English and Chinese requests for goals or reframing to one step. Select or clear individual [Forge prompts](docs/discovery.md) without changing the five plugins or adding review stages.

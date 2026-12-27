@@ -46,7 +46,10 @@ class ProjectTests(unittest.TestCase):
         references = [
             s["entrypoint"].split(":") for step in plan["steps"] for s in step["skills"]
         ]
-        self.assertEqual({name for name, _ in references}, set(forge_build_plugins()))
+        self.assertEqual(
+            {name for name, _ in references},
+            set(forge_build_plugins()) - {"forge-atlas"},
+        )
         for name, skill in references:
             self.assertTrue(
                 (MARKET / "plugins" / name / "skills" / skill / "SKILL.md").is_file(),

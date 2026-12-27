@@ -247,7 +247,9 @@ def compose(
 
 def validate_plan(plan):
     """Check paths before reading status or using a project as a replan base."""
-    if plan["version"] not in {"3.0.0", "3.1.0", VERSION} or plan["workflow"] not in (
+    if plan["version"] not in {"3.0.0", "3.1.0", "3.2.0", VERSION} or plan[
+        "workflow"
+    ] not in (
         *RECIPES,
         "custom",
     ):

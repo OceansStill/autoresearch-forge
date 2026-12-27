@@ -1,8 +1,8 @@
 # AutoResearch Forge
 
-**v3.2.0 · Choose skills for a research question and combine them across plugins in the same step.**
+**v3.3.0 · Choose skills for a research question and combine them across plugins in the same step.**
 
-[中文说明](README.zh-CN.md) · [Workflow design sources](#workflow-design-sources) · [Research workflow](#research-workflow) · [Install](#build-and-install) · [Try a project](#try-a-project) · [Changes](CHANGELOG.md) · [Cite Forge](CITATION.cff) · [BibTeX](references.bib) · [Credits](NOTICE.md) · [Licensing](LICENSE.md)
+[中文说明](README.zh-CN.md) · [Forge Atlas](#forge-atlas) · [Workflow design sources](#workflow-design-sources) · [Research workflow](#research-workflow) · [Install](#build-and-install) · [Try a project](#try-a-project) · [Changes](CHANGELOG.md) · [Cite Forge](CITATION.cff) · [BibTeX](references.bib) · [Credits](NOTICE.md) · [Licensing](LICENSE.md)
 
 Suppose an optimizer wins early in training and falls behind later. What would distinguish a better update rule from a learning rate that simply suits the first few steps? Forge gives Codex tools to develop competing explanations, check related work, design a matched test and remember what the result actually showed.
 
@@ -15,12 +15,13 @@ Suppose an optimizer wins early in training and falls behind later. What would d
 | [ResearchStudio Idea](https://github.com/microsoft/ResearchStudio/tree/e1aa159942687f5828b935eace36c02fb64ad7f3/ResearchStudio-Idea) | 4 | Develop one proposal with Idea Spark, find papers, check overlap or request feedback on an idea. |
 | [Agentic Scientist v3](https://github.com/SakanaAI/AI-Scientist-v3) | 3 | Set up a task, preview an experiment, run an approved campaign and inspect results. |
 | [ARIS](https://github.com/wanshuiyin/Auto-claude-code-research-in-sleep) | 88 | Check novelty, audit experiments, evaluate claims and maintain the Research Wiki. |
+| [Forge Atlas](docs/atlas.md) | 3 | Search reported LLM phenomena, compare related observations and derive testable mechanisms. |
 
-The [catalog](catalog/skills.tsv) labels **223 upstream skills** across ten capabilities. Codex can use 192 directly. The other 31 run inside their host applications, including two built into EvoScientist, 16 EvoSkills and 13 internal Agentic Scientist v3 skills. Two Forge launchers bring the catalog to **225 entries**, including **194 Codex entrypoints**. The builder writes each skill's source, path, capabilities and entrypoint to `build/marketplace/registry.json`.
+The [catalog](catalog/skills.tsv) covers **five framework integrations and one Forge connector**. Its 223 upstream skills include 192 direct Codex skills and 31 native skills. Adding two Forge launchers and three original Atlas skills gives **228 entries**, including **197 Codex entrypoints**. See `build/marketplace/registry.json` for sources, paths and capabilities.
 
 ## Workflow design sources
 
-Alongside the five plugins above, Forge adapts selected ideas from three sources. Forge implements them in its own prompts and local commands. They require no additional installation and add no entries to the skill catalog.
+Forge also adapts selected ideas from three sources in its own prompts and local commands. They require no additional installation and add no entries to the skill catalog.
 
 | Source | Ideas adopted | How Forge uses them |
 | --- | --- | --- |
@@ -40,6 +41,8 @@ flowchart TD
     K["Catalog<br/>Capability and host"] --> P
     P --> F["forge-plan.json<br/>Skills and handoffs"]
     F --> G["Set a target<br/>Reframe and sharpen the question"]
+    F --> X["Mechanism<br/>LLM Phenomena Atlas"]
+    X --> I
     G --> I["Orchestra + EvoSkills<br/>Explore competing explanations"]
     G -.-> J["Optional Arena<br/>Independent drafts and blind review"]
     J -.-> I
@@ -65,7 +68,7 @@ flowchart TD
 | --- | --- |
 | `architecture` | Combine Idea Spark with a derivation. Design matched training from initialization and ablations. |
 | `optimizer` | Derive the update rule. Control for step size, tuning budget and training horizon. |
-| `mechanism` | Connect observed behavior to paired interventions and restoration tests. |
+| `mechanism` | Start from a reported phenomenon, check source scope and compare competing explanations with a matched intervention. |
 | `theory` | Derive, write and check a proof independently. Skip experimental design and execution. |
 | `improvement` | Start with existing failures, compare simple fixes and check for regressions. |
 | `campaign` | Start with the benchmark. Separate search scores from isolated final evaluation. |
@@ -97,6 +100,43 @@ flowchart TD
 ```
 
 </details>
+
+### Forge Atlas
+
+If accuracy stays flat over additional iterations, are the same examples still correct? Check paired gains and losses before attributing a plateau to convergence. Compare [answer retention](https://github.com/OceansStill/llm-phenomena-atlas/blob/082dfd947e4a6d970684adcde3083bd5eb058208/differential-diagnosis.md#loop) with [the function of a hidden-state trajectory](https://github.com/OceansStill/llm-phenomena-atlas/blob/082dfd947e4a6d970684adcde3083bd5eb058208/open-questions.md#trajectory).
+
+The separately maintained [LLM Phenomena Atlas](https://github.com/OceansStill/llm-phenomena-atlas/tree/082dfd947e4a6d970684adcde3083bd5eb058208) supplies 66 reported phenomena, 16 diagnostics, 79 papers and technical reports, 98 directed references, 82 diagnostic links and six open questions at the default revision. The local Research Wiki keeps the project's hypotheses, experiments and decisions.
+
+| New `mechanism` step | Forge Atlas skill | Contribution |
+| --- | --- | --- |
+| `directions` | `phenomena-search` | Find the closest observation and identify a mismatch in model, setting or measurement. |
+| `evidence` | `phenomena-connect` | Compare the original sources and shared diagnostics. Identify rival explanations with different predictions. |
+| `proposal` | `phenomena-to-mechanism` | Derive a mechanism and a distinguishing test. Specify when a trainable method would be worth investigating. |
+
+```mermaid
+flowchart TD
+    O["Observed anomaly"] --> A["Read-only Atlas snapshot"]
+    A --> S["Find phenomena and check primary evidence"]
+    S --> C["Compare connections and competing explanations"]
+    C --> M["Derive a mechanism and opposing predictions"]
+    M --> T["Design a distinguishing test"]
+    T -->|Authorized observations| D{"What did the evidence support?"}
+    D --> E["Explanation or new observation"]
+    D --> P["Candidate architecture or optimizer"]
+    P --> V["Matched training and validation when authorized"]
+    V --> W["Local Research Wiki"]
+    E --> W
+    W -.->|Separate, reviewed contribution| A
+```
+
+```bash
+python3 forge.py atlas fetch
+python3 forge.py atlas search "looped transformer"
+python3 forge.py atlas connect latent-overthinking latent-orbits cyclic-fixed-points
+python3 forge.py atlas browse atlas.html
+```
+
+Only `atlas fetch` retrieves public data. Search and export run locally, with no vector database. Other workflows can select individual skills. See [pinned data, local notes and transfer to a method study](docs/atlas.md). The reader has no public write path.
 
 ### Start with the question
 
@@ -162,6 +202,7 @@ codex plugin add evoscientist@autoresearch-forge
 codex plugin add researchstudio-idea@autoresearch-forge
 codex plugin add agentic-scientist-v3@autoresearch-forge
 codex plugin add aris@autoresearch-forge
+codex plugin add forge-atlas@autoresearch-forge
 codex plugin list --marketplace autoresearch-forge --json
 ```
 
@@ -201,7 +242,7 @@ python3 forge.py doctor ../architecture-study --stage design
 - Native skills belong to an authorized application session or campaign phase. The entrypoint identifies the host. Forge never launches a campaign to access an internal skill or synchronizes private histories. If the optional runtime is missing, follow the setup below or use `--use evidence=aris:research-lit` in this example.
 - Start `codex` in `../architecture-study` and try “Follow forge-plan.json for design only. Match training budgets and propose an ablation that distinguishes mechanisms. Stop before training.” The project ignores all files in Git by default. Review the actual contents before sharing.
 
-**Migrating an existing project.** `status` reads v2, v3.0 and v3.1 projects. `replan PROJECT --workflow auto` adopts current defaults and backs up the original stock guide. Review local skill selections first. Custom v3 guides remain in place. Projects with a custom guide and no plan require a manual merge. New projects include the read-only ARIS fanout role.
+**Migrating an existing project.** `status` reads v2, v3.0, v3.1 and v3.2 projects. `replan PROJECT --workflow auto` adopts current defaults and backs up the original stock guide. Review local skill selections first. Custom v3 guides remain in place. Projects with a custom guide and no plan require a manual merge. New projects include the read-only ARIS fanout role.
 
 ## Runtime setup
 

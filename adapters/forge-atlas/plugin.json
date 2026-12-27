@@ -1,0 +1,29 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+  "name": "forge-atlas",
+  "version": "3.3.0",
+  "description": "Search a local LLM Phenomena Atlas revision, compare evidence and derive testable mechanisms.",
+  "author": {"name": "OceansStill"},
+  "homepage": "https://github.com/OceansStill/autoresearch-forge",
+  "repository": "https://github.com/OceansStill/autoresearch-forge",
+  "license": "LicenseRef-Forge",
+  "keywords": ["research", "phenomena", "mechanisms"],
+  "extensions": {
+    "com.openai": {
+      "interface": {
+        "displayName": "Forge Atlas",
+        "shortDescription": "Explore LLM phenomena",
+        "longDescription": "Search local observations in English or Chinese, trace diagnostics and primary sources, and compare rival explanations before proposing a mechanism. Fetch the public data separately.",
+        "developerName": "OceansStill",
+        "category": "Scientific Research",
+        "capabilities": [],
+        "defaultPrompt": [
+          "从 Atlas 检索相关的语言模型现象，标明原始论文和结论适用范围。",
+          "比较两个现象，给出能区分竞争解释的测量和对照。"
+        ],
+        "composerIcon": "./assets/icon.svg",
+        "logo": "./assets/icon.svg"
+      }
+    }
+  }
+}

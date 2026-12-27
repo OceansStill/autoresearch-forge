@@ -36,6 +36,12 @@ The [ResearchStudio-Idea component](https://github.com/microsoft/ResearchStudio/
 
 Forge adapts the paths for Idea-Spark, Paper-Search, Scoop-Check and the Idea-Quality evaluator. It includes per-skill dependency files, selects a dedicated interpreter for Paper Search and Idea Spark when present, and disables implicit searches for `.env` files in ancestor directories in the adapted Python helpers. Explicit process environment settings remain available. ResearchStudio-Reel is outside the scope of this integration.
 
+## Forge Atlas
+
+The three skills and local reader in `forge-atlas` are Forge contributions. The separately maintained [LLM Phenomena Atlas](https://github.com/OceansStill/llm-phenomena-atlas/tree/082dfd947e4a6d970684adcde3083bd5eb058208) by OceansStill provides the reading material. The [reader](https://github.com/OceansStill/autoresearch-forge/blob/main/forge_atlas.py) selects that revision by default. The source package and marketplace omit the dataset. The optional local HTML export contains Atlas content.
+
+Cite the Atlas revision actually used and the original papers behind each observation. Links between phenomena are editorial references. Forge does not review those papers, certify causal relationships or publish project materials through this connector.
+
 ## Workflow design credits
 
 Forge draws on Wishful Research for setting ambitious, measurable goals. [Lauren Tan (poteto)'s pstack](https://github.com/cursor/plugins/tree/3f7f415a493a0d5d42c8a178469f0146e8e7f6a1/pstack) inspired the Reframe, Sharpen, Attack the Premise, No Prose and Arena adaptations. [DietrichGebert's Ponytail](https://github.com/DietrichGebert/ponytail/tree/v5.3.3) inspired the emphasis on small, complete implementation changes.

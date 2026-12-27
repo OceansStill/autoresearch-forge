@@ -23,10 +23,10 @@ class RegistryTests(unittest.TestCase):
         cls.skills = forge_registry.build_registry(MARKET, PINS)
 
     def test_complete_index(self):
-        self.assertEqual(len(self.skills), 225)
+        self.assertEqual(len(self.skills), 228)
         self.assertEqual(
             Counter(row["kind"] for row in self.skills.values()),
-            {"codex": 192, "launcher": 2, "evo-native": 18, "v3-native": 13},
+            {"codex": 195, "launcher": 2, "evo-native": 18, "v3-native": 13},
         )
         self.assertEqual(
             {key for key, row in self.skills.items() if row["kind"] == "launcher"},
@@ -45,6 +45,7 @@ class RegistryTests(unittest.TestCase):
 
     def test_exact_codex_coverage(self):
         sources = {
+            "forge-atlas": "forge",
             "aris": "aris",
             "orchestra-ai-research": "orchestra",
             "researchstudio-idea": "researchstudio",

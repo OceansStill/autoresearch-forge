@@ -1,0 +1,130 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<title>Forge × LLM Phenomena Atlas</title>
+<style>
+*{box-sizing:border-box}
+body{background:#f1f5f4;color:#153445;margin:0;font:15px/1.6 system-ui,"PingFang SC","Microsoft YaHei",sans-serif}
+header{background:#0e3442;color:#fff}
+.wrap{max-width:1240px;margin:auto;padding:23px 28px}
+header .wrap,.row{display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap}
+header b{font-size:22px;letter-spacing:-.5px}header a,header span{color:#91efdc}
+header small{display:block;color:#c2d9dd}a{color:#087165;text-underline-offset:3px;overflow-wrap:anywhere}
+main.wrap{display:grid;grid-template-columns:minmax(270px,31%) minmax(0,1fr);align-items:start;gap:24px}
+aside,article{background:#fff;border:1px solid #dce7e6;border-radius:14px;padding:24px;box-shadow:0 4px 18px #193d4806}
+aside{position:sticky;top:12px;padding:18px}button,input,select{font:inherit;color:inherit;border:1px solid #c9d9d9;background:#fff;border-radius:8px;padding:8px 12px}
+input,select{width:100%;margin-bottom:10px}button{cursor:pointer;text-align:left}
+button:hover,button:focus-visible{background:#f0faf8;border-color:#2b8e80}
+#items{overflow:auto;max-height:calc(100vh - 337px);min-height:200px;margin-top:10px}
+#items button{width:100%;border:1px solid transparent;border-bottom-color:#edf1f2;font-weight:620}
+#items small{display:block;font-weight:400}
+#items button[aria-current=true]{background:#e2f6f1;color:#075c52;border-color:#93d2c7}
+#items button:hover{border-color:#93d2c7}
+h1{font-size:clamp(26px,3.2vw,39px);line-height:1.14;letter-spacing:-.8px;margin:21px 0 8px}
+h2{font-size:17px;margin:22px 0 8px}
+p{margin:6px 0 12px}
+#topic{font-weight:650;color:#147969}
+#subtitle{font-size:17px;font-weight:550;margin-top:0}
+#scope{background:#fef7e7;border-left:3px solid #e5ac42;padding:12px 16px}
+#related{display:flex;flex-wrap:wrap;gap:7px}
+#related button{font-size:14px;color:#116d60}
+#export{background:#0c7066;color:white;border:0;font-weight:600}
+#export:hover{background:#074d45}
+hr{border:0;border-top:1px solid #e0e9e8;margin:20px 0}
+small{color:#526f78}li{margin-bottom:6px}ul{padding-left:20px;margin:4px 0}
+@media(max-width:790px){main.wrap{display:block}.wrap{padding:14px}aside{position:static;margin-bottom:14px}#items{max-height:178px;min-height:0}article{padding:16px}header b{font-size:19px}}
+</style>
+</head>
+<body>
+<header><div class="wrap"><div><b>Forge <span>×</span> LLM Phenomena Atlas</b><small id="summary"></small></div><a id="source" target="_blank" rel="noopener"></a></div></header>
+<main class="wrap">
+<aside>
+<input id="query" type="search" aria-label="搜索现象" placeholder="查找现象 · 循环 / Huginn / attention">
+<select id="filter" aria-label="筛选主题"><option value="">全部主题 · All topics</option></select>
+<small id="count" aria-live="polite"></small>
+<div id="items"></div>
+</aside>
+<article id="detail">
+<div class="row"><span id="topic"></span><a id="original" target="_blank" rel="noopener">Atlas 原条目 ↗</a></div>
+<h1 id="title"></h1><p id="subtitle"></p>
+<h2>研究对象与观察 · Observation</h2>
+<p id="object"></p><p id="obs"></p>
+<h2>测量方法 · Measurement</h2><p id="measure"></p>
+<h2>证据范围 · Evidence scope</h2><p id="scope"></p>
+<h2>关联现象 · Related entries</h2><div id="related"></div>
+<small>→ 指向其他条目　← 被其他条目引用　↔ 双向引用。箭头只表示引用方向。</small>
+<h2>诊断与干预 · Diagnostics</h2><ul id="methods"></ul>
+<section id="more"><h2>对照与开放问题 · Further reading</h2><ul id="guides"></ul></section>
+<h2>原始论文 · Primary sources</h2><ul id="papers"></ul>
+<hr>
+<div class="row"><button id="export">导出 Markdown ↓</button><small>仅含公开参考材料，另行记录本地假说与实测结果。</small></div>
+</article>
+</main>
+<script id="dataset" type="application/json">__ATLAS_DATA__</script>
+<script>
+"use strict";
+const {stats,cards}=JSON.parse(document.getElementById("dataset").textContent);
+const get=id=>document.getElementById(id);
+const rows=Object.values(cards).map(card=>card.entries[0]);
+get("summary").textContent=stats.phenomena+" 项现象　·　"+stats.diagnostics+" 项诊断　·　"+stats.papers+" 篇文献　·　"+stats.open_questions+" 个开放问题";
+get("source").textContent="Atlas "+stats.revision.slice(0,12)+" ↗";
+get("source").href=stats.repository+"/tree/"+stats.revision;
+for(const topic of new Set(rows.map(row=>row.topic))) get("filter").add(new Option(topic,topic));
+let selected;
+function button(name,action){
+  const el=document.createElement("button");
+  el.textContent=name;el.onclick=action;return el;
+}
+function links(id,items){
+  const ul=get(id);ul.replaceChildren();
+  for(const item of items){
+    const li=document.createElement("li"),a=document.createElement("a");
+    a.target="_blank";a.rel="noopener";a.href=item.primary_url||item.url;a.textContent=item.title+" ↗";
+    li.append(a);ul.append(li);
+  }
+}
+function show(id){
+  selected=id;
+  const card=cards[id],r=card.entries[0];
+  get("detail").hidden=false;
+  for(const [key,text] of Object.entries({topic:r.topic,title:r.name,subtitle:r.zh||r.summary,object:r.object_of_study,obs:r.observation,measure:r.how_to_measure,scope:r.evidence_scope})) get(key).textContent=text;
+  get("original").href=r.url;
+  for(const item of get("items").children) item.setAttribute("aria-current",String(item.dataset.id===id));
+  const rel=get("related");rel.replaceChildren();
+  const neighbors=new Map();
+  for(const [a,b] of card.edges){
+    const other=a===id?b:a;
+    neighbors.set(other,neighbors.has(other)?"↔":a===id?"→":"←");
+  }
+  for(const [key,arrow] of neighbors) rel.append(button(arrow+" "+cards[key].entries[0].name,()=>{
+    get("query").value="";get("filter").value="";render(key);
+    get("items").querySelector("[aria-current=true]").scrollIntoView({block:"nearest"});
+    get("detail").scrollIntoView({block:"start"});
+  }));
+  links("methods",card.diagnostics);links("papers",card.papers);
+  links("guides",card.guides);get("more").hidden=!card.guides.length;
+}
+function render(prefer){
+  const query=get("query").value.trim().toLowerCase(),topic=get("filter").value;
+  const found=rows.filter(r=>(!topic||r.topic===topic)&&[r.id,r.name,r.zh,r.observation,r.evidence_scope,r.summary,r.object_of_study,r.how_to_measure].join(" ").toLowerCase().includes(query));
+  get("count").textContent=found.length+" / "+rows.length+" 项现象";
+  const items=get("items");items.replaceChildren();items.scrollTop=0;
+  for(const row of found){
+    const b=button(row.name,()=>show(row.id));b.dataset.id=row.id;
+    const label=document.createElement("small");label.textContent=row.zh||row.summary;b.append(label);items.append(b);
+  }
+  if(!found.length){get("detail").hidden=true;get("count").textContent="没有匹配项，请尝试其他关键词。";return;}
+  show(found.some(row=>row.id===prefer)?prefer:found[0].id);
+}
+get("query").oninput=()=>render();get("filter").onchange=()=>render();
+get("export").onclick=()=>{
+  const a=document.createElement("a");a.download="atlas-"+selected+".md";
+  a.href=URL.createObjectURL(new Blob([cards[selected].note],{type:"text/markdown;charset=utf-8"}));
+  a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1500);
+};
+render("latent-overthinking");
+</script>
+</body></html>
