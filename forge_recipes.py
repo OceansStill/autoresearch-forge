@@ -8,29 +8,76 @@ def step(goal, *skills):
     return {"skills": list(skills), "goal": goal}
 
 
+def discovery(goal, technique="creative-thinking-for-research"):
+    return step(
+        goal + " Map gaps in the evidence to insights from other fields. Keep distinct "
+        "explanations with different predictions visible before choosing a direction. "
+        "For ideation only, stop at the questions and label unverified leads. "
+        "Use existing evidence for offline work. Never start a native session for this step.",
+        f"orchestra-ai-research:{technique}",
+        "evoskills:research-ideation",
+    )
+
+
+def mechanism_proposal(goal):
+    return step(
+        goal
+        + " Trace who produces and consumes each signal and what removing it changes. "
+        "Keep measurement-only components in the controls. If using Idea Spark, "
+        "link the card version, validation outcome and retrieval gaps to the derivation. "
+        "Preserve FAILED VALIDATION or do_not_generate outcomes. Do not treat "
+        "a failed card as a validated method.",
+        "researchstudio-idea:idea-spark",
+        "aris:formula-derivation",
+    )
+
+
 def novelty(goal):
     # One comparison with shared sources. ARIS owns the final assessment.
     return step(
-        goal,
+        goal
+        + " Reuse searches for the same mechanism version and focus on remaining gaps.",
         "aris:novelty-check",
         "researchstudio-idea:scoop-check",
         "researchstudio-idea:paper-search",
     )
 
 
+def training(goal):
+    return step(
+        goal
+        + " Link the training study and run report or the imported v3 task snapshot "
+        "and receipts. Check actual exposure, compute and tuning against the design. "
+        "Leave longer training unresolved when the predicted divergence was out of reach.",
+        "aris:run-experiment",
+    )
+
+
 def assessment(goal):
-    return step(goal, "aris:experiment-audit", "aris:result-to-claim")
+    return step(
+        goal
+        + " Link the original claim, run IDs and EXPERIMENT_AUDIT.json where available. "
+        "Flag missing or mismatched evidence. For multiple trials, use only the "
+        "Orchestra outer loop to explain patterns and conflicts and revise the next "
+        "prediction. Return the assessment without launching follow-ups or archiving.",
+        "aris:experiment-audit",
+        "aris:result-to-claim",
+        "orchestra-ai-research:autoresearch",
+    )
 
 
 def archive(goal):
-    return step(goal, "aris:research-wiki")
+    return step(
+        goal + " Record the evidence, its scope and how it changes the next prediction "
+        "or comparison. Keep native memory exports explicit.",
+        "aris:research-wiki",
+    )
 
 
 RECIPES = {
     "general": {
-        "directions": step(
-            "Challenge a hidden assumption and propose two explanations with different predictions.",
-            "orchestra-ai-research:creative-thinking-for-research",
+        "directions": discovery(
+            "Challenge a hidden assumption behind an important unresolved question."
         ),
         "evidence": step(
             "Check relevant project memory against the original evidence. Say which prediction changed.",
@@ -59,19 +106,16 @@ RECIPES = {
         ),
     },
     "architecture": {
-        "directions": step(
-            "Identify what information the model must retain or transform. Map a mechanism from another domain to that need.",
-            "orchestra-ai-research:creative-thinking-for-research",
+        "directions": discovery(
+            "Identify what information the model must learn, retain or transform."
         ),
         "evidence": step(
             "Compare published architectures with project observations. Separate effects of training from fixed-model probes.",
             "aris:research-lit",
             "evoskills:evo-memory",
         ),
-        "proposal": step(
-            "Derive the proposed computation and specify its trainable parameters. Predict when it should outperform a simpler block.",
-            "aris:formula-derivation",
-            "researchstudio-idea:idea-spark",
+        "proposal": mechanism_proposal(
+            "Derive the proposed computation and specify its trainable parameters. Predict when it should outperform a simpler block."
         ),
         "novelty": novelty(
             "Check whether existing blocks implement an equivalent operation under a different parameterization."
@@ -81,9 +125,8 @@ RECIPES = {
             "aris:experiment-plan",
             "orchestra-ai-research:ml-training-recipes",
         ),
-        "results": step(
-            "For authorized training, record seeds, checkpoints, learning curves, validation metrics and actual compute for each variant.",
-            "aris:run-experiment",
+        "results": training(
+            "For authorized training, record seeds, checkpoints, learning curves and validation metrics for each variant."
         ),
         "decision": assessment(
             "Test whether the architecture explains the gain after accounting for capacity and compute. Limit conclusions to the training horizon observed."
@@ -93,18 +136,17 @@ RECIPES = {
         ),
     },
     "optimizer": {
-        "directions": step(
+        "directions": discovery(
             "Separate update direction, step size and optimizer state as competing explanations for the learning curve.",
-            "orchestra-ai-research:brainstorming-research-ideas",
+            "brainstorming-research-ideas",
         ),
         "evidence": step(
             "Find evidence about schedules, warmup and state initialization. Flag which quantities prior trials actually measured.",
             "evoskills:paper-navigator",
             "evoskills:evo-memory",
         ),
-        "proposal": step(
-            "Derive the update rule and its limiting cases. Identify a trajectory that a rescaled baseline cannot reproduce.",
-            "aris:formula-derivation",
+        "proposal": mechanism_proposal(
+            "Derive the update rule and its limiting cases. Identify a trajectory that a rescaled baseline cannot reproduce."
         ),
         "novelty": novelty(
             "Compare the update equations and state variables with prior optimizers, including algebraically equivalent rules."
@@ -114,9 +156,8 @@ RECIPES = {
             "orchestra-ai-research:ml-training-recipes",
             "aris:experiment-plan",
         ),
-        "results": step(
-            "For authorized runs, track step norms, validation curves, stability, state memory and time per step.",
-            "aris:run-experiment",
+        "results": training(
+            "For authorized runs, track step norms, validation curves, stability, state memory and time per step."
         ),
         "decision": assessment(
             "Determine whether the advantage survives matching the effective step size. Report sensitivity to schedules and run length."
@@ -228,13 +269,10 @@ RECIPES = {
 }
 
 
-# Specific intents precede subject names. For example, a proof about an
-# optimizer needs a proof checker, and a sweep over architectures needs a budget.
+# Treat the requested operation, the object to be invented and incidental tools
+# separately. An optimizer used to train a new architecture is often background.
 _CUES = (
-    (
-        "theory",
-        "证明|定理|引理|反例|猜想|prove|disprove|proof|theorem|lemma|counterexample|conjecture",
-    ),
+    ("theory", "证明|定理|引理|猜想|prove|disprove|proof|theorem|lemma|conjecture"),
     (
         "campaign",
         "自动实验|批量实验|并行实验|实验搜索|超参搜索|超参数搜索|参数扫描|"
@@ -251,13 +289,18 @@ _CUES = (
     ),
     (
         "optimizer",
-        "优化器|优化算法|学习率|梯度更新|更新规则|optimizer|optimizers|optimiser|"
-        "optimisers|learning rate|update rule|adamw|muon|sgd",
+        "新优化器|新的优化器|新优化算法|更新规则|new optimizer|novel optimizer|new optimiser|update rule",
     ),
     (
         "architecture",
-        "架构|模型结构|网络结构|新模型|新模块|architecture|architectures|model design|new block",
+        "新架构|新的架构|架构创新|新模型|新模块|新学习机制|新的学习机制|"
+        "可训练机制|可训练的机制|新训练机制|新的训练机制|new architecture|novel architecture|"
+        "new block|trainable mechanism|new learning mechanism|new training mechanism",
     ),
+    ("theory", "反例|counterexample"),
+    ("optimizer", "优化器|优化算法|梯度更新|optimizer|optimizers|optimiser|optimisers"),
+    ("architecture", "架构|模型结构|网络结构|architecture|architectures|model design"),
+    ("optimizer", "学习率|learning rate|adamw|muon|sgd"),
     ("theory", "理论|数学推导|theory|theoretical"),
     (
         "mechanism",
@@ -266,20 +309,90 @@ _CUES = (
     ("improvement", "改进|提升|调优|improve|improvement|optimize|optimise|regression"),
 )
 
+# Mask excluded work within a clause. Keep the positive request after a pivot.
+_NEGATION = re.compile(
+    r"(?:不是|而非|不要|无需|不必|不用|避免|不想|别做|不(?:做|进行|需要|运行|启动|改变|调整|训练)|"
+    r"(?<![a-z0-9])(?:not(?! only)|no|without|avoid|skip|don't|don’t|instead of)(?![a-z0-9]))"
+    r".*?(?=[,.;:!?、。；]|而是|但|只|仅|的情况下|\b(?:but|instead|just|only)\b|$)"
+)
+# A complement can mention a new optimizer *as a tool* for designing an
+# architecture and vice versa. Resolve the two objects in context, even when
+# both match high-priority phrases. Keep the runner-up visible in the plan.
+_BACKGROUND = {
+    "optimizer": re.compile(
+        r"(?:采用|使用|沿用|固定|基于|用)(?:现有的?|已有的?|新的?|固定的?)?"
+        r"\s*(?:adamw|sgd|muon|优化器|学习率)|"
+        r"\b(?:with|using|under|given) (?:(?:a|the|new|fixed|existing) )*"
+        r"(?:adamw|sgd|muon|optimi[sz]ers?|learning rate)\b"
+    ),
+    "architecture": re.compile(
+        r"(?:保持|沿用|基于|针对|为|在)(?:已有的?|现有的?|新的?|固定的?)?(?:架构|模型结构)|"
+        r"\b(?:for|on|given) (?:(?:a|an|the|new|fixed|existing) )*architecture\b"
+    ),
+}
+_DIRECTIONS_ONLY = re.compile(
+    r"(?:只|仅)(?:要|需|做|给我|给出|给|找|提出|探索)?(?:几个|一些|新的?)?"
+    r"(?:灵感|选题|找问题|探索方向|提出问题|研究方向|研究问题|构思方向|科学问题)|"
+    r"\b(?:(?:just|only) brainstorm|(?:brainstorming|ideas|ideation|discovery|research questions) only)\b"
+)
+_DERIVE_ONLY = re.compile(
+    r"(?:只|仅)(?:要|需|做)?(?:数学|公式)?推导|"
+    r"\b(?:(?:just|only) derive|(?:formula|derivation) only)\b"
+)
+_DESIGN_ONLY = re.compile(
+    r"(?:只|仅)(?:要|需|做)?(?:实验|训练|架构|方案)?设计|(?:设计|方案)为止|"
+    r"(?:不|别|无需)(?:要|用|做|启动|执行|进行|实际)?(?:运行|训练|实验|开跑)|"
+    r"\b(?:(?:just|only) (?:design|plan)|(?:design|plan|planning) only|"
+    r"(?:no|without|not|don't|don’t|skip) (?:run|running|train|training|execution|experiments))\b"
+)
 
-def select_recipe(question: str) -> tuple[str, list[str]]:
-    """Return the first matching intent and its cues, with a generic fallback."""
-    normalized = unicodedata.normalize("NFKC", question).casefold()
-    text = re.sub(r"[\s_-]+", " ", normalized)
+
+def infer_intent(question: str):
+    """Return a workflow hint, matched terms, alternatives and a requested limit."""
+    text = re.sub(r"[\s_-]+", " ", unicodedata.normalize("NFKC", question).casefold())
+    text = re.sub(r"(?:不仅|不只|不光|不单)是?|\bnot only\b", " ", text)
+    text = re.sub(r"(?:只|仅)(?:想要?|需要|希望|打算)", "仅", text)
+    text = re.sub(r"\b(only|just) (?:need|want)(?: to)? ", r"\1 ", text)
+    active = _NEGATION.sub(" ", text)
 
     def matches(term):
         if term.isascii():
             # ASCII word edges also recognize mixed text such as 设计AdamW替代方案.
-            return re.search(r"(?<![a-z0-9])" + re.escape(term) + r"(?![a-z0-9])", text)
-        return term in text
+            return re.search(
+                r"(?<![a-z0-9])" + re.escape(term) + r"(?![a-z0-9])", active
+            )
+        return term in active
 
-    for recipe, terms in _CUES:
+    candidates = {}
+    for name, terms in _CUES:
         hits = [term for term in terms.split("|") if matches(term)]
         if hits:
-            return recipe, hits
-    return "general", []
+            candidates.setdefault(name, []).extend(hits)
+
+    workflow = next(iter(candidates), "general")
+    if workflow in _BACKGROUND and _BACKGROUND.keys() <= candidates.keys():
+        focus = [
+            name for name, pattern in _BACKGROUND.items() if not pattern.search(active)
+        ]
+        if len(focus) == 1:
+            workflow = focus[0]
+
+    limit = None
+    if _DIRECTIONS_ONLY.search(active):
+        limit = "directions"
+    elif _DERIVE_ONLY.search(active):
+        limit = "proposal"
+    elif _DESIGN_ONLY.search(text):
+        limit = "design"
+    if limit in ("proposal", "directions") and limit not in RECIPES[workflow]:
+        # A request for directions can mention an experiment campaign, but a
+        # campaign template starts at design and would drop the requested scope.
+        workflow = "general"
+    matched = candidates.pop(workflow, [])
+    return workflow, matched, list(candidates), limit
+
+
+def select_recipe(question: str) -> tuple[str, list[str]]:
+    """Keep the v3.0 public pair for callers that only need the template."""
+    workflow, matched, _, _ = infer_intent(question)
+    return workflow, matched

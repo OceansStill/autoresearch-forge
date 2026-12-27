@@ -12,6 +12,16 @@ RUNTIMES = {
 }
 
 
+def source_dir(home, source, pins):
+    """Resolve the same side-by-side agsci installation as the plugin launcher."""
+    if source == "agsci":
+        version = pins.get(source, {}).get("commit", "")[:12]
+        pinned = home / "src" / f"agsci-{version}"
+        if version and pinned.exists():
+            return pinned
+    return home / "src" / source
+
+
 def inspect_skills(skills, marketplace, pins, home=None):
     """Check registry entries without importing plugins or starting their CLIs."""
     marketplace = Path(marketplace)
@@ -21,7 +31,7 @@ def inspect_skills(skills, marketplace, pins, home=None):
 
     @cache
     def checkout(source):
-        repo = home / "src" / source
+        repo = source_dir(home, source, pins)
         if not (repo / ".git").exists():
             return "missing", f"{source} checkout missing"
         try:
@@ -46,8 +56,9 @@ def inspect_skills(skills, marketplace, pins, home=None):
         problem = checkout(package)
         if problem:
             return problem
-        cli = home / "envs" / package / "bin" / command
-        python = home / "src" / package / ".venv/bin/python"
+        path = source_dir(home, package, pins)
+        cli = home / "envs" / path.name / "bin" / command
+        python = path / ".venv/bin/python"
         for executable in (cli, python):
             if not executable.is_file() or not os.access(executable, os.X_OK):
                 return (
@@ -77,7 +88,7 @@ def inspect_skills(skills, marketplace, pins, home=None):
             problem = checkout(source)
             if problem:
                 return problem
-            if not (home / "src" / source / path).is_file():
+            if not (source_dir(home, source, pins) / path).is_file():
                 return "missing", "Native SKILL.md missing from checkout"
         if provider in RUNTIMES:
             return "present", "Skill files, runtime executables and pinned HEAD found"

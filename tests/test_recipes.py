@@ -32,6 +32,25 @@ class RecipeTests(unittest.TestCase):
             design = RECIPES[name]["design"]["skills"]
             self.assertGreater(len({skill.split(":")[0] for skill in design}), 1)
 
+    def test_research_and_synthesis_hooks(self):
+        for name in ("general", "architecture", "optimizer"):
+            directions = RECIPES[name]["directions"]["skills"]
+            self.assertIn("evoskills:research-ideation", directions)
+            self.assertTrue(
+                any(s.startswith("orchestra-ai-research:") for s in directions)
+            )
+        for name in ("architecture", "optimizer"):
+            proposal = RECIPES[name]["proposal"]
+            self.assertIn("researchstudio-idea:idea-spark", proposal["skills"])
+            self.assertIn("aris:formula-derivation", proposal["skills"])
+            self.assertIn("FAILED VALIDATION", proposal["goal"])
+        for recipe in RECIPES.values():
+            if "results" in recipe:
+                decision = recipe["decision"]
+                self.assertIn("orchestra-ai-research:autoresearch", decision["skills"])
+                self.assertIn("EXPERIMENT_AUDIT.json", decision["goal"])
+                self.assertIn("outer loop", decision["goal"])
+
     def test_bilingual_intent_precedence(self):
         cases = (
             ("证明这个优化器的收敛性", "theory"),
@@ -42,6 +61,20 @@ class RecipeTests(unittest.TestCase):
             ("Why did the validation loss change?", "mechanism"),
             ("设计新的循环模型架构", "architecture"),
             ("Design a new block for a causal architecture", "architecture"),
+            ("Design an architecture using AdamW", "architecture"),
+            ("Design the architecture using a new optimizer", "architecture"),
+            ("使用现有优化器训练循环架构", "architecture"),
+            ("在新架构上比较优化器", "optimizer"),
+            ("Study the optimizer for a new architecture", "optimizer"),
+            ("Design a new optimizer for the existing architecture", "optimizer"),
+            ("Propose a new learning mechanism", "architecture"),
+            (
+                "Don't diagnose a causal mechanism. Design a new architecture.",
+                "architecture",
+            ),
+            ("Run a sweep, not a proof", "campaign"),
+            ("不要证明，设计一个可训练的机制", "architecture"),
+            ("架构创新，希望查找反例并独立训练", "architecture"),
             ("为什么一个优化器在训练初期领先，随后却落后？", "optimizer"),
             ("Compare two optimisers", "optimizer"),
             ("修复现有架构的精度回退", "improvement"),

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Find skills and compose a local research plan. No models or experiments run."""
+"""Plan research, record evidence and run explicitly requested matched trials."""
 
 import argparse
 from hashlib import sha256
@@ -12,6 +12,9 @@ import tempfile
 
 from build import PINS, ROOT, VERSION
 from forge_availability import inspect_skills
+from forge_checks import check_context, note_is_stale, snapshot_notes
+import forge_training
+import forge_evidence
 from forge_plan import STAGES, WORKFLOWS, binding, compose, validate_plan
 from forge_recipes import RECIPES
 from forge_registry import CAPABILITIES
@@ -19,6 +22,7 @@ from forge_registry import CAPABILITIES
 PLAN = "forge-plan.json"
 GUIDE = ROOT / "WORKFLOW.md"
 V2_GUIDE = "eee49d10f4a71bdd5e2c4a672f5b8eef5d44dc0d337095c84e7be430fcec2cec"
+V30_GUIDE = "999227391177a52d4a8cf7abd055d3e7d7ed3ed6f11f6308cdbb8fa9c824b2bc"
 
 
 def dump(data):
@@ -66,7 +70,10 @@ def search(args, registry):
 
 def show_plan(plan):
     reason = f" · matched {', '.join(plan['matched'])}" if plan["matched"] else ""
-    print(f"{plan['workflow']}{reason} · {len(plan['steps'])} steps")
+    count = len(plan["steps"])
+    print(f"{plan['workflow']}{reason} · {count} {'step' if count == 1 else 'steps'}")
+    if plan.get("routing_note"):
+        print(plan["routing_note"])
     for step in plan["steps"]:
         print(f"{step['stage']} → {step['output']}")
         print("  " + step["goal"])
@@ -74,15 +81,30 @@ def show_plan(plan):
             print("  • " + skill_label(skill))
 
 
-def show_step(plan, name, as_json):
+def show_step(project, plan, name, as_json):
     step = next((s for s in plan["steps"] if s["stage"] == name), None)
     if not step:
         raise ValueError(f"No {name} step in this project plan")
+    context = forge_evidence.step_context(project, name)
+    stale = [
+        path
+        for path in [*step["inputs"], step["output"]]
+        if note_is_stale(project, plan, path)
+    ]
     if as_json:
-        print(dump(step), end="")
+        record = dict(step)
+        if context:
+            record["evidence_context"] = context
+        if stale:
+            record["recheck"] = stale
+        print(dump(record), end="")
         return
     print(f"Follow AGENTS.md for the {name} step only. {step['goal']}")
     print("Consult available inputs · " + ", ".join(step["inputs"]))
+    if stale:
+        print("Changed scope · recheck before reuse · " + ", ".join(stale))
+    if context:
+        print(context)
     for skill in step["skills"]:
         print("  • " + skill_label(skill))
     if any(skill["kind"].endswith("-native") for skill in step["skills"]):
@@ -108,6 +130,18 @@ def read_plan(project):
     return plan
 
 
+def add_role(project, marketplace):
+    role = marketplace / "plugins/aris/agents/aris-fanout-leaf.toml"
+    target = project / ".codex/agents" / role.name
+    for item in (project / ".codex", target.parent, target):
+        if item.is_symlink() or (item.exists() and not item.is_dir()):
+            return
+    if role.is_file() and not target.exists():
+        target.parent.mkdir(parents=True, exist_ok=True)
+        with target.open("xb") as file:
+            file.write(role.read_bytes())
+
+
 def init(project, question, marketplace, plan):
     """Stage a fresh project and its ARIS Wiki before exposing the directory."""
     if project.is_symlink() or project.exists():
@@ -123,10 +157,12 @@ def init(project, question, marketplace, plan):
             "# Research question\n\n" + question.strip() + "\n", encoding="utf-8"
         )
         (work / "AGENTS.md").write_bytes(GUIDE.read_bytes())
+        add_role(work, marketplace)
+        snapshot_notes(work, plan, None)
         (work / PLAN).write_text(dump(plan), encoding="utf-8")
         (work / ".gitignore").write_text("*\n", encoding="utf-8")
         subprocess.run(
-            [sys.executable, str(helper.resolve()), "init", "research-wiki"],
+            [sys.executable, "-B", str(helper.resolve()), "init", "research-wiki"],
             cwd=work,
             check=True,
             stdout=subprocess.DEVNULL,
@@ -137,24 +173,28 @@ def init(project, question, marketplace, plan):
     print(f"Created {project} with a local ARIS Wiki. Open Codex in this directory.")
 
 
-def replan(project, plan, previous):
-    """Replace the plan only. Migrate a stock v2 guide once on explicit replan."""
+def replan(project, plan, previous, marketplace):
+    """Replace the plan only. Migrate a stock guide once on explicit replan."""
     target = project / PLAN
     guide = project / "AGENTS.md"
+    snapshot_notes(project, plan, previous)
     with tempfile.TemporaryDirectory(dir=project, prefix=".forge-") as tmp:
         work = Path(tmp)
         new_plan = work / PLAN
         new_plan.write_text(dump(plan), encoding="utf-8")
-        if previous is None:
-            if (
-                guide.is_symlink()
-                or not guide.is_file()
-                or sha256(guide.read_bytes()).hexdigest() != V2_GUIDE
-            ):
-                raise ValueError(
-                    "Preserving custom AGENTS.md. Use a new project or merge the Forge guide manually."
-                )
-            with (project / "AGENTS.v2.md").open("xb") as backup:
+        stock = (
+            sha256(guide.read_bytes()).hexdigest()
+            if not guide.is_symlink() and guide.is_file()
+            else None
+        )
+        if previous is None and stock != V2_GUIDE:
+            raise ValueError(
+                "Preserving custom AGENTS.md. Use a new project or merge the Forge guide manually."
+            )
+        if stock in (V2_GUIDE, V30_GUIDE):
+            add_role(project, marketplace)
+            name = "AGENTS.v2.md" if stock == V2_GUIDE else "AGENTS.v3.0.md"
+            with (project / name).open("xb") as backup:
                 backup.write(guide.read_bytes())
             (work / "AGENTS.md").write_bytes(GUIDE.read_bytes())
             (work / "AGENTS.md").replace(guide)
@@ -163,8 +203,8 @@ def replan(project, plan, previous):
 
 
 def status(project, plan):
-    """Report file presence only. Evidence quality requires a separate review."""
-    print("Local notes · file presence only")
+    """Report note presence and scope changes. Evidence quality needs review."""
+    print("Local notes · presence and scope changes")
     if plan:
         print(f"Workflow · {plan['workflow']}")
         steps = plan["steps"]
@@ -182,16 +222,21 @@ def status(project, plan):
             print(f"wiki   research-wiki/  {ids}")
             continue
         found = path.is_file() and path.stat().st_size > 0
-        print(f"{'found' if found else '  -  '}  {path.name:15} {ids}")
+        label = "found" if found else "  -  "
+        if found and plan and note_is_stale(project, plan, step["output"]):
+            label = "stale"
+        print(f"{label}  {path.name:15} {ids}")
     for kind in ("papers", "ideas", "experiments", "claims"):
         folder = project / "research-wiki" / kind
         count = len(list(folder.glob("*.md"))) if folder.is_dir() else "missing"
         print(f"Wiki {kind} · {count}")
 
 
-def doctor(plan, marketplace, registry, as_json):
+def doctor(project, plan, marketplace, registry, args):
     selected = {}
     for step in plan["steps"]:
+        if args.stage and step["stage"] != args.stage:
+            continue
         for skill in step["skills"]:
             entry = registry.get(skill["id"])
             if not entry or binding(entry) != skill:
@@ -199,15 +244,17 @@ def doctor(plan, marketplace, registry, as_json):
                     f"Plan differs from registry for {skill['id']}. Check the plan or replan."
                 )
             selected[entry["id"]] = entry
+    if not selected:
+        raise ValueError(f"No {args.stage} step in this plan")
     report = inspect_skills(selected.values(), marketplace, PINS)
-    if as_json:
+    if not args.files_only:
+        check_context(project, plan, selected, report, args)
+    if args.json:
         print(dump(report), end="")
     else:
-        print(
-            "Local files and revisions only · plugin enablement and model access unchecked"
-        )
+        print("Local preflight · model access and scientific validity unchecked")
         for row in report:
-            print(f"{row['status']:9} {row['id']} · {row['detail']}")
+            print(f"{row['status']:13} {row['id']} · {row['detail']}")
     return int(any(row["status"] != "present" for row in report))
 
 
@@ -215,6 +262,8 @@ def arguments():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--version", action="version", version=VERSION)
     commands = parser.add_subparsers(dest="command", required=True)
+    forge_training.register(commands)
+    forge_evidence.register(commands)
     commands.add_parser("workflows", help="List built-in plans and stage names")
     catalog = commands.add_parser("skills", help="Search skill IDs and descriptions")
     catalog.add_argument("search", nargs="?", default="")
@@ -237,8 +286,17 @@ def arguments():
     )
     step = commands.add_parser("step", help="Print instructions for one planned step")
     check = commands.add_parser(
-        "doctor", help="Check the selected local skill files and runtime revisions"
+        "doctor", help="Check selected skills, dependencies and task context"
     )
+    check.add_argument(
+        "--files-only", action="store_true", help="Only check files and runtime pins"
+    )
+    check.add_argument("--stage", choices=STAGES)
+    check.add_argument("--context", type=Path, help="Native task or phase workspace")
+    check.add_argument(
+        "--evo-workspace", type=Path, help="Existing local EvoScientist workspace"
+    )
+    check.add_argument("--image", default="agentic-scientist/agent-cli:latest")
     for cmd in (create, revise, inspect, step, check):
         cmd.add_argument("project", type=Path)
     step.add_argument("stage", choices=STAGES)
@@ -281,6 +339,8 @@ def arguments():
 
 def main():
     args = arguments()
+    if hasattr(args, "handler"):
+        return args.handler(args)
     cmd = args.command
     if cmd == "workflows":
         for name, recipe in RECIPES.items():
@@ -300,13 +360,13 @@ def main():
         if cmd in ("step", "doctor") and previous is None:
             raise ValueError("No project plan. Run replan to adopt a skill plan.")
         if cmd == "step":
-            return show_step(previous, args.stage, args.json)
+            return show_step(project, previous, args.stage, args.json)
     marketplace = args.marketplace.expanduser()
     registry = registry_at(marketplace)
     if cmd == "skills":
         return search(args, registry)
     if cmd == "doctor":
-        return doctor(previous, marketplace, registry, args.json)
+        return doctor(project, previous, marketplace, registry, args)
 
     if cmd == "replan":
         question = (
@@ -332,7 +392,7 @@ def main():
     if cmd == "init":
         init(project, question, marketplace, plan)
     elif cmd == "replan":
-        replan(project, plan, previous)
+        replan(project, plan, previous, marketplace)
     show_plan(plan)
 
 

@@ -9,7 +9,7 @@ import tempfile
 import unittest
 
 from build import PINS, ROOT, VERSION
-from forge_plan import check_recipes, compose
+from forge_plan import check_recipes, compose, validate_plan
 from forge_recipes import RECIPES
 from forge_registry import build_registry
 
@@ -120,6 +120,73 @@ class PlanTests(unittest.TestCase):
             ],
         )
         self.assertEqual(steps[-1]["output"], "handoffs/writing.md")
+
+    def test_routing_regressions(self):
+        cases = [
+            ("设计一个从零训练的新架构", "architecture", "memory"),
+            ("设计一个用 AdamW 训练的新架构", "architecture", "memory"),
+            ("提出一种能从零训练的新学习机制", "architecture", "memory"),
+            ("设计新架构，不做机制诊断", "architecture", "memory"),
+            ("只推导新优化器，不做超参搜索", "optimizer", "proposal"),
+            ("只想推导新优化器，不运行实验", "optimizer", "proposal"),
+            ("证明优化器的收敛定理", "theory", "memory"),
+            ("为什么这个模型只在推理时退化？", "mechanism", "memory"),
+            ("只设计一个新架构的训练方案，不运行实验", "architecture", "design"),
+            ("不要训练只设计新架构", "architecture", "design"),
+            ("I only want to derive an update rule", "optimizer", "proposal"),
+            (
+                "Not only design but evaluate a new architecture",
+                "architecture",
+                "memory",
+            ),
+            (
+                "Design a new optimizer without running experiments",
+                "optimizer",
+                "design",
+            ),
+            ("只要研究方向，不做实验", "general", "directions"),
+            ("只给我几个科学问题，涉及批量实验", "general", "directions"),
+            ("Architecture ideas only", "architecture", "directions"),
+        ]
+        for question, expected, last in cases:
+            with self.subTest(question=question):
+                plan = compose(self.skills, question)
+                self.assertEqual(plan["workflow"], expected)
+                self.assertEqual(plan["steps"][-1]["stage"], last)
+                validate_plan(plan)
+
+    def test_derivation_only_keeps_retrieval_out_of_the_plan(self):
+        plan = self.preview("plan", "--question", "只推导新优化器，不做超参搜索")
+        (proposal,) = plan["steps"]
+        (formula,) = proposal["skills"]
+        self.assertEqual(formula["id"], "aris:formula-derivation")
+        self.assertEqual(proposal["inputs"], ["question.md", "research-wiki/"])
+        self.assertNotIn("campaign", plan["routing_note"])
+
+    def test_explain_ambiguity_and_honor_explicit_options(self):
+        question = "Design a new architecture with AdamW. No training."
+        plan = compose(self.skills, question)
+        self.assertIn("optimizer", plan["routing_note"])
+        self.assertIn("design", plan["routing_note"])
+        chosen = compose(self.skills, question, workflow="theory", through="proposal")
+        self.assertEqual(chosen["workflow"], "theory")
+        self.assertEqual(chosen["steps"][-1]["stage"], "proposal")
+        self.assertEqual(chosen["matched"], [])
+        research = compose(self.skills, question, through="memory", skip=["novelty"])
+        self.assertEqual(research["steps"][-1]["stage"], "memory")
+        self.assertIn("internal retrieval", research["routing_note"])
+
+    def test_keep_v3_plan_until_reconsidered(self):
+        question = "设计一个用 AdamW 训练的新架构"
+        old = compose(self.skills, question, workflow="optimizer", through="design")
+        old["version"] = "3.0.0"
+        old.pop("routing_note")
+        validate_plan(old)
+        same = compose(self.skills, question, previous=old)
+        self.assertEqual(same["steps"], old["steps"])
+        self.assertEqual(same["version"], VERSION)
+        reconsidered = compose(self.skills, question, previous=old, workflow="auto")
+        self.assertEqual(reconsidered["workflow"], "architecture")
 
     def test_every_skill_can_be_selected_alone(self):
         for key, skill in self.skills.items():

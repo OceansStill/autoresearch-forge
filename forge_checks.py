@@ -1,0 +1,276 @@
+"""Project-aware readiness checks. Never run scripts from a project being inspected."""
+
+from functools import cache
+from hashlib import sha256
+import json
+import os
+from pathlib import Path
+import subprocess
+import sys
+
+from adapters.container_host import probe
+from forge_evidence import review_context
+from forge_plan import STAGES
+import forge_training
+
+
+def fingerprint(path):
+    if path.is_symlink() or not path.is_file():
+        return None
+    digest = sha256()
+    with path.open("rb") as source:
+        for chunk in iter(lambda: source.read(131072), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
+def snapshot_notes(project, plan, previous):
+    """Keep earlier work. Mark inherited notes until the handoff is revised."""
+    question = fingerprint(project / "question.md")
+    plan["question_sha256"] = question
+    old = previous or {}
+    markers = dict(old.get("recheck", {}))
+    changed = (
+        old.get("workflow") != plan["workflow"]
+        or old.get("question_sha256") != question
+    )
+    before, after = old.get("steps", []), plan["steps"]
+    # Only the common prefix of an ordered plan has unchanged dependencies.
+    # This also handles custom stage order and a removed step restored later.
+    prefix = 0
+    if not changed:
+        for a, b in zip(before, after):
+            if a != b:
+                break
+            prefix += 1
+    for step in before[prefix:] + after[prefix:]:
+        key = step["output"]
+        value = fingerprint(project / key)
+        if value:
+            markers[key] = value
+    if markers:
+        plan["recheck"] = markers
+
+
+def note_is_stale(project, plan, path):
+    if path not in {f"handoffs/{s}.md" for s in STAGES} | {"question.md"}:
+        return False
+    if "question_sha256" in plan and plan["question_sha256"] != fingerprint(
+        project / "question.md"
+    ):
+        return (project / path).is_file()
+    marker = plan.get("recheck", {}).get(path)
+    return bool(marker and marker == fingerprint(project / path))
+
+
+# Phase-specific files verified against the pinned native skills. No campaign is
+# started to satisfy an internal reference.
+MATERIALS = {
+    "review-paper": ("paper_review_packet.md",),
+    "validate-paper": (
+        "paper.tex",
+        "references.bib",
+        "claims_grounding.json",
+        "paper_data.json",
+    ),
+    "write-paper": ("results_readme.md", "paper_data.json"),
+    "write-paper-standalone": ("results_readme.md", "paper_data.json"),
+    "generate-concept-figure": ("paper_strategy.json",),
+    "draft-task": ("task.md",),
+    "run-campaign": ("task.md",),
+}
+PAPER = {
+    "review-paper",
+    "validate-paper",
+    "write-paper",
+    "write-paper-standalone",
+    "generate-concept-figure",
+    "scientific-evidence",
+    "retrieve-references",
+}
+
+
+def studio_check(home, full):
+    """Use the same interpreter as the generated entrypoints, independent of cwd."""
+    root = home / "envs/researchstudio-idea"
+    python = root / "bin/python"
+    if not python.is_file():
+        python = Path(sys.executable)
+    packages = ["requests", "openreview"]
+    if full:
+        packages += ["feedparser", "pymupdf", "fitz", "bs4"]
+    check = """import importlib, json, sys
+missing = []
+for package in sys.argv[1:]:
+    try:
+        importlib.import_module(package)
+    except Exception:
+        missing.append(package)
+print(json.dumps(missing))"""
+    try:
+        result = subprocess.run(
+            [str(python), "-I", "-B", "-c", check, *packages],
+            text=True,
+            capture_output=True,
+            timeout=25,
+            check=True,
+        )
+        absent = json.loads(result.stdout)
+    except (OSError, subprocess.SubprocessError, ValueError):
+        return "missing", "ResearchStudio interpreter or import check failed"
+    if absent:
+        return "missing", "Missing Python imports · " + ", ".join(
+            absent
+        ) + ". See the ResearchStudio INSTALL.md."
+    details = "Python imports passed"
+    if full:
+        details += " including PDF and HTML readers"
+    if not all(os.environ.get(k) for k in ("OPENREVIEW_USER", "OPENREVIEW_PASS")):
+        details += ". Optional OpenReview login absent"
+    return "present", details
+
+
+def check_context(project, plan, selected, report, args):
+    """Report readiness separately from file presence. Include actionable gaps."""
+    home = Path(
+        os.environ.get("RESEARCH_PLUGIN_HOME", "~/.local/share/research-plugins")
+    ).expanduser()
+    workspace = args.context.expanduser() if args.context else project
+    stages = [s for s in plan["steps"] if not args.stage or s["stage"] == args.stage]
+    engine_check = cache(lambda: probe(home, args.image))
+    packages = cache(lambda full: studio_check(home, full))
+
+    def has(root, name):
+        file = root / name
+        return file.is_file() and file.stat().st_size > 0
+
+    for row in report:
+        key = row["id"]
+        skill = selected[key]
+        slug = key.split(":")[1]
+        uses = [s for s in stages if any(x["id"] == key for x in s["skills"])]
+        row["files"] = row["status"]
+        notes = []
+
+        def issue(state, message):
+            if row["status"] == "present":
+                row["status"] = state
+            notes.append(message)
+
+        for step in uses:
+            stage = step["stage"]
+            if skill.get("capabilities") and not set(STAGES[stage]).intersection(
+                skill["capabilities"]
+            ):
+                issue(
+                    "check-scope",
+                    f"Check {stage} against this skill's declared capabilities",
+                )
+            stale = [
+                p
+                for p in [*step["inputs"], step["output"]]
+                if note_is_stale(project, plan, p)
+            ]
+            if stale:
+                issue(
+                    "stale",
+                    "Recheck after plan or question change · " + ", ".join(stale),
+                )
+
+        if skill["provider"] == "researchstudio-idea" and slug in {
+            "idea-spark",
+            "scoop-check",
+            "paper-search",
+        }:
+            state, message = packages(slug != "paper-search")
+            issue(state, message)
+        if skill["kind"] == "evo-native":
+            if not args.evo_workspace or not args.evo_workspace.expanduser().is_dir():
+                issue(
+                    "needs-context",
+                    "Supply --evo-workspace for the authorized native session",
+                )
+            else:
+                notes.append(
+                    "Evo workspace exists. Active session and skill loading unchecked"
+                )
+        if skill["provider"] == "agentic-scientist-v3":
+            required = MATERIALS.get(slug, ())
+            missing = [f for f in required if not has(workspace, f)]
+            if missing:
+                issue("needs-input", "Supply --context with " + ", ".join(missing))
+            if (
+                slug == "run-campaign"
+                and not missing
+                and not (
+                    all(has(workspace, name) for name in ("evaluate.py", "capture.py"))
+                    and (workspace / "program_0").is_dir()
+                    and any((workspace / "program_0").iterdir())
+                )
+            ):
+                issue(
+                    "needs-input",
+                    "Task scaffold incomplete. Confirm eligibility for the experimental brief-only mode",
+                )
+            if skill["kind"] == "v3-native":
+                if not args.context or not workspace.is_dir():
+                    issue(
+                        "needs-context", "Supply --context for an existing native phase"
+                    )
+                if slug in PAPER and any(
+                    s["stage"] not in {"writing", "decision"} for s in uses
+                ):
+                    issue("check-scope", "Paper phase required")
+                notes.append("Native phase orchestration required")
+            if slug == "run-campaign" or slug in PAPER:
+                state, message = engine_check()
+                issue(state, message)
+        if key == "aris:run-experiment" and plan["workflow"] in {
+            "architecture",
+            "optimizer",
+        }:
+            folder = project / "training"
+            if (folder / "study.json").is_file():
+                try:
+                    study = forge_training.read(folder / "study.json")
+                    forge_training.check(study)
+                    forge_training.require_current(project, study)
+                except (OSError, ValueError, KeyError, TypeError):
+                    issue(
+                        "check-study",
+                        "Study incomplete or out of date. Inspect train plan before execution",
+                    )
+                else:
+                    if study["synthetic"]:
+                        notes.append("Synthetic fixture only")
+                    if study["kind"] != plan["workflow"]:
+                        issue(
+                            "check-scope",
+                            "Study kind differs from the selected workflow",
+                        )
+                if (
+                    not has(folder, "trainer.py")
+                    or (folder / "trainer.py").is_symlink()
+                ):
+                    issue("needs-input", "Supply a trusted training/trainer.py")
+            elif not has(project, "handoffs/design.md"):
+                issue(
+                    "needs-input",
+                    "Supply a training study or an existing experiment design",
+                )
+        if key == "aris:result-to-claim":
+            review = review_context(project)
+            if not review:
+                issue(
+                    "needs-input",
+                    "Bind the original contract and audit with evidence review or refresh changed sources",
+                )
+            else:
+                if review["status"] != "pass":
+                    issue("check-audit", "Audit status · " + review["status"])
+                if not review["inputs_bound"]:
+                    issue("unverified", "Audit not linked to input hashes")
+                if review["families"] != "distinct":
+                    notes.append("Review independence provisional")
+        if notes:
+            row["detail"] += ". " + ". ".join(dict.fromkeys(notes))

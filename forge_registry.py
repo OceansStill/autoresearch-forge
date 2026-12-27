@@ -6,7 +6,7 @@ import re
 from typing import NamedTuple
 
 
-VERSION = "3.0.0"
+VERSION = "3.1.0"
 CATALOG = Path(__file__).resolve().parent / "catalog/skills.tsv"
 CAPABILITIES = (
     "discovery",
@@ -59,7 +59,7 @@ NATIVE = {
         f"{EVO}:{EVO}",
     ),
     "agsci": NativeSkills(
-        "3cc49e150a555551dbca0de88a70f641e081b466",
+        "1ea57cf8aa1780ecd21660391e8c3429b308d50c",
         "src/agents/skills",
         13,
         "v3-native",

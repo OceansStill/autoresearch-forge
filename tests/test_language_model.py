@@ -1,0 +1,89 @@
+"""Offline setup and readiness tests. No dependency on PyTorch or a scheduler."""
+
+import json
+import os
+from pathlib import Path
+import subprocess
+import sys
+import tempfile
+import unittest
+
+from build import ROOT
+
+CLI = [sys.executable, ROOT / "forge.py"]
+LM = [sys.executable, ROOT / "training/causal_lm.py"]
+
+
+class ByteStudyTests(unittest.TestCase):
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.home = Path(temp.name)
+        self.project = self.home / "new study"
+        self.run_cli(
+            CLI
+            + [
+                "init",
+                self.project,
+                "--question",
+                "New architecture",
+                "--workflow",
+                "architecture",
+            ]
+        )
+        self.setup_args = LM + [self.project, "--synthetic", "--length", "8"]
+        for i, name in enumerate(("train", "validation", "holdout")):
+            self.setup_args += ["--" + name, name]
+            (self.project / name).write_bytes(bytes([i]) * 77)
+
+    def run_cli(self, cmd, *, ok=True):
+        result = subprocess.run(
+            cmd,
+            cwd=self.home,
+            env=dict(os.environ, HOME=str(self.home)),
+            capture_output=True,
+            text=True,
+        )
+        self.assertEqual(result.returncode == 0, ok, result.stdout + result.stderr)
+        return result.stdout if ok else result.stderr
+
+    def test_plan_uses_matching_inputs_and_hides_holdout(self):
+        self.run_cli(self.setup_args)
+        result = json.loads(
+            self.run_cli(CLI + ["train", "plan", self.project, "--json"])
+        )
+        self.assertEqual(len(result["trials"]), 12)
+        self.assertEqual(result["study"]["project_context"]["workflow"], "architecture")
+        for job in result["trials"]:
+            self.assertTrue(job["synthetic"])
+            self.assertEqual(set(job["tuning"]["data_hashes"]), {"train", "validation"})
+            self.assertNotIn("holdout", json.dumps(job))
+        self.assertFalse((self.project / "training/runs").exists())
+        self.assertIn("Preserving", self.run_cli(self.setup_args, ok=False))
+
+    def test_separate_splits_and_trainer_dimensions(self):
+        self.assertIn(
+            "divisible", self.run_cli(self.setup_args + ["--width", "5"], ok=False)
+        )
+        self.assertIn(
+            "disjoint", self.run_cli(self.setup_args + ["--holdout", "train"], ok=False)
+        )
+        (self.project / "validation").write_bytes((self.project / "train").read_bytes())
+        self.assertIn("identical", self.run_cli(self.setup_args, ok=False))
+        self.assertFalse((self.project / "training").exists())
+
+    def test_doctor_distinguishes_missing_synthetic_and_old_studies(self):
+        check = CLI + ["doctor", self.project, "--stage", "results", "--json"]
+
+        def status(ok=False):
+            result = subprocess.run(
+                check, capture_output=True, text=True, cwd=self.home
+            )
+            self.assertEqual(result.returncode, 0 if ok else 1, result.stderr)
+            return json.loads(result.stdout)[0]
+
+        self.assertEqual(status()["status"], "needs-input")
+        self.run_cli(self.setup_args)
+        self.assertIn("Synthetic fixture", status(ok=True)["detail"])
+        self.run_cli(CLI + ["replan", self.project, "--workflow", "optimizer"])
+        self.assertEqual(status()["status"], "check-study")

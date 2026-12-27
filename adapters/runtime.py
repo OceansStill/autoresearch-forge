@@ -17,9 +17,25 @@ home = (
     .resolve()
 )
 package = meta["runtime"]
+agsci = package == "agsci"
+if agsci:
+    pin = meta["commit"]
+    versioned = f"agsci-{pin[:12]}"
+    # Older Forge installations and private plugins may share this runtime home.
+    # Never move a live checkout or rewrite the interpreter used by an older CLI.
+    if (home / "src" / versioned).exists():
+        package = versioned
+    elif (home / "src/agsci").exists() and sys.argv[1:2] == ["install"]:
+        current = subprocess.run(
+            ["git", "-C", str(home / "src/agsci"), "rev-parse", "HEAD"],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        if current.stdout.strip() != pin:
+            package = versioned
 repo = home / "src" / package
 env = home / "envs" / package
-agsci = package == "agsci"
 cli = env / "bin" / ("agsci" if agsci else "EvoSci")
 
 
@@ -129,7 +145,11 @@ def main():
     if command in ("help", "--help", "-h"):
         print(
             "runtime.py root | version | cli [OPTIONS] | install | "
-            + ("preview | doctor | native-check" if agsci else "skills | webui-check")
+            + (
+                "preview | doctor | native-check | build-image | docker ARGS"
+                if agsci
+                else "skills | webui-check"
+            )
         )
         return
     if command == "install":
@@ -139,20 +159,44 @@ def main():
         raise SystemExit(
             f"Runtime missing under {home}. See INSTALL.md in this plugin."
         )
+    if agsci or command == "version":
+        actual = subprocess.check_output(
+            ["git", "-C", str(repo), "rev-parse", "HEAD"], text=True
+        ).strip()
+        if actual != meta["commit"]:
+            raise SystemExit(
+                "Runtime revision mismatch. Use runtime.py install for the pinned version."
+            )
     if command == "root":
         print(repo)
         return
     if command == "version":
-        actual = subprocess.check_output(
-            ["git", "-C", str(repo), "rev-parse", "HEAD"], text=True
-        ).strip()
         print(package, actual, flush=True)
-        if actual != meta["commit"]:
-            raise SystemExit(
-                "The source revision differs from the one pinned by the plugin."
-            )
         args = ["--help"] if agsci else ["--version"]
-    elif command == "cli":
+    elif agsci and command == "build-image":
+        if args:
+            raise SystemExit("build-image takes no arguments")
+        from container_host import container_env
+
+        # The pinned Dockerfile only copies from its own build stages. Avoid
+        # sending runtime credentials, datasets or project files as build context.
+        dockerfile = subprocess.check_output(
+            [
+                "git",
+                "-C",
+                str(repo),
+                "show",
+                meta["commit"] + ":src/docker/agent-cli/Dockerfile",
+            ]
+        )
+        with container_env(home) as env_vars:
+            result = subprocess.run(
+                ["docker", "build", "-t", "agentic-scientist/agent-cli:latest", "-"],
+                input=dockerfile,
+                env=env_vars,
+            )
+        raise SystemExit(result.returncode)
+    elif command == "cli" or (agsci and command == "docker"):
         pass
     elif agsci and command in ("doctor", "preview", "native-check"):
         if args:
@@ -190,6 +234,17 @@ def main():
     else:
         raise SystemExit("Unknown action. See runtime.py help")
     os.environ.pop("UV_PROJECT_ENVIRONMENT", None)
+    if agsci and command in {"docker", "doctor", "cli"}:
+        from container_host import container_env, engine
+
+        if engine(home) == "podman":
+            print(
+                "Forge · Docker CLI using a temporary rootless Podman endpoint",
+                file=sys.stderr,
+            )
+        with container_env(home) as env_vars:
+            executable = "docker" if command == "docker" else str(cli)
+            raise SystemExit(subprocess.call([executable, *args], env=env_vars))
     os.execv(str(cli), [str(cli), *args])
 
 

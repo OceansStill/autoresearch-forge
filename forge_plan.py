@@ -2,7 +2,7 @@
 
 from copy import deepcopy
 
-from forge_recipes import RECIPES, select_recipe
+from forge_recipes import RECIPES, infer_intent, step as recipe_step
 from forge_registry import VERSION
 
 # Capabilities check the shipped defaults. Explicit assignments can cross labels.
@@ -78,6 +78,7 @@ def compose(
         raise ValueError("Please provide a non-empty research question.")
     matched = []
     remaining = []
+    notes = []
     if previous is not None and workflow is None:
         workflow, matched = previous["workflow"], previous["matched"]
         recipe = {
@@ -93,10 +94,43 @@ def compose(
             for stage in remaining:
                 recipe[stage] = deepcopy(RECIPES[workflow][stage])
             remaining = []
+        notes.append(
+            "Kept project selections. Use --workflow auto to reconsider the question."
+        )
     else:
+        inferred, hits, alternatives, limit = infer_intent(question)
         if workflow in (None, "auto"):
-            workflow, matched = select_recipe(question)
+            workflow, matched = inferred, hits
+            if alternatives:
+                notes.append(
+                    "Also matched "
+                    + ", ".join(alternatives)
+                    + ". Check the intended research object or set --workflow."
+                )
+            elif not matched:
+                notes.append(
+                    "No specific research object matched. Use --workflow to choose one."
+                )
+        else:
+            notes.append("Using the specified workflow.")
         recipe = {} if workflow == "custom" else deepcopy(RECIPES[workflow])
+        if through is None and limit in recipe:
+            through = limit
+            if limit == "proposal":
+                # Asking only for a derivation must not silently add upstream
+                # literature retrieval, ideation or Idea Spark's own search.
+                recipe = {
+                    s: task
+                    for s, task in recipe.items()
+                    if s not in ("directions", "evidence")
+                }
+                recipe["proposal"] = recipe_step(
+                    "Derive the requested rule from the supplied assumptions. Show limiting cases and unresolved steps.",
+                    "aris:formula-derivation",
+                )
+            notes.append(
+                f"Inferred a stopping point at {through}. Override with --through."
+            )
 
     replacements, additions = assignments(use), assignments(add)
     for stage, ids in replacements.items():
@@ -134,6 +168,12 @@ def compose(
         raise ValueError(
             "Empty plan. For a custom workflow supply at least one --use assignment."
         )
+    if "novelty" not in recipe and any(
+        "researchstudio-idea:idea-spark" in task["skills"] for task in recipe.values()
+    ):
+        notes.append(
+            "Idea Spark has internal retrieval even without a separate novelty step."
+        )
 
     inputs = ["question.md", "research-wiki/"]
     steps = []
@@ -156,6 +196,7 @@ def compose(
         "version": VERSION,
         "workflow": workflow,
         "matched": matched,
+        "routing_note": " ".join(notes),
         "steps": steps,
         "remaining_stages": remaining,
     }
@@ -163,7 +204,10 @@ def compose(
 
 def validate_plan(plan):
     """Check paths before reading status or using a project as a replan base."""
-    if plan["version"] != VERSION or plan["workflow"] not in (*RECIPES, "custom"):
+    if plan["version"] not in {"3.0.0", VERSION} or plan["workflow"] not in (
+        *RECIPES,
+        "custom",
+    ):
         raise ValueError("Unsupported project plan. Check the Forge version.")
     seen = set()
     if not plan["steps"] or not isinstance(plan["matched"], list):

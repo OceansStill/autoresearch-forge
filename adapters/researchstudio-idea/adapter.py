@@ -34,6 +34,16 @@ def skill_doc(data):
 def adapt(path, data):
     if path.name == "SKILL.md":
         return skill_doc(data)
+    if str(path) in {
+        "idea-spark/scripts/run.py",
+        "paper-search/scripts/search_papers.py",
+    }:
+        marker = b"\nimport argparse\n"
+        if marker not in data:
+            raise ValueError(f"ResearchStudio entrypoint layout changed in {path}")
+        data = data.replace(
+            marker, b"\n" + (HERE / "bootstrap.py").read_bytes() + marker, 1
+        )
     # Avoid scraping .env files above a plugin installation. The connectors
     # already accept credentials and other options via the process environment.
     if str(path) == "idea-spark/scripts/run.py":

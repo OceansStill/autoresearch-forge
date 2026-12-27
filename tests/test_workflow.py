@@ -151,7 +151,7 @@ class ProjectTests(unittest.TestCase):
 
         def record(action, *args):
             subprocess.run(
-                [sys.executable, str(helper), action, str(wiki), *args],
+                [sys.executable, "-B", str(helper), action, str(wiki), *args],
                 cwd=self.project,
                 capture_output=True,
                 text=True,

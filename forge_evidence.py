@@ -1,0 +1,583 @@
+"""Local, append-only handoffs between research tools. Never starts a model."""
+
+from datetime import datetime, timezone
+import fcntl
+import hashlib
+import json
+from pathlib import Path
+
+LEDGER = Path("research-wiki/forge")
+REASONS = ("observation", "undertrained", "implementation", "inconclusive", "strategy")
+CANDIDATES = {
+    "phase2_generate/phase2_generate_output.json",
+    "phase2_coherence/refined_candidate.json",
+    "phase2_coherence/repaired_candidate.json",
+    "phase3_revise/final_candidate.json",
+}
+
+
+def _inside(root, name):
+    """Native receipts may contain absolute input paths. Never follow them outside their run."""
+    path = root / name
+    if not path.is_relative_to(root) or path.resolve() != path:
+        raise ValueError(f"Expected an unlinked path inside {root}")
+    return path
+
+
+def _sha(path):
+    h = hashlib.sha256()
+    with path.open("rb") as stream:
+        for chunk in iter(lambda: stream.read(1048576), b""):
+            h.update(chunk)
+    return h.hexdigest()
+
+
+def _digest(obj):
+    data = json.dumps(obj, sort_keys=True, ensure_ascii=False, separators=(",", ":"))
+    return hashlib.sha256(data.encode()).hexdigest()
+
+
+def _read(path):
+    obj = json.loads(path.read_text(encoding="utf-8"))
+    if not isinstance(obj, dict):
+        raise ValueError(f"Expected a JSON object in {path.name}")
+    return obj
+
+
+class Sources:
+    """Carry relative filenames and content hashes, keeping the originals in place."""
+
+    def __init__(self, root):
+        self.root = root
+        self.files = {}
+
+    def add(self, name, expected=None):
+        path = _inside(self.root, name)
+        key = path.relative_to(self.root).as_posix()
+        if not path.is_file() or not path.stat().st_size:
+            raise ValueError(f"Missing or empty evidence file {key}")
+        actual = _sha(path)
+        if (expected is not None and expected != actual) or self.files.setdefault(
+            key, actual
+        ) != actual:
+            raise ValueError(f"Evidence changed or receipt mismatch in {key}")
+        return key
+
+    def read(self, name):
+        return _read(self.root / self.add(name))
+
+    def present(self, name):
+        path = _inside(self.root, name)
+        if path.exists():
+            return True
+        self.files[path.relative_to(self.root).as_posix()] = None
+        return False
+
+
+def _receipt(src, run, stage):
+    receipt = src.read(run / ".quality" / stage / "receipt.json")
+    if receipt.get("contract_version") != 2:
+        raise ValueError(f"Unsupported Idea Spark receipt for {stage}")
+    sides = []
+    for key in ("inputs_sha256", "outputs_sha256"):
+        hashes = receipt.get(key)
+        if not isinstance(hashes, dict) or not hashes:
+            raise ValueError(f"Missing {key} for {stage}")
+        linked = set()
+        for name, expected in hashes.items():
+            if not isinstance(expected, str):
+                raise ValueError("Missing receipt hash")
+            path = _inside(run, name)
+            src.add(path, expected)
+            linked.add(path.relative_to(run).as_posix())
+        sides.append(linked)
+    return sides
+
+
+def _spark(args, src):
+    run = _inside(src.root, args.run_dir)
+    contract = src.read(run / "run_contract.json")
+    if contract.get("contract_version") != 2 or not contract.get("run_id"):
+        raise ValueError("Expected a native Idea Spark v2 run contract")
+    result = {
+        "run": run.relative_to(src.root).as_posix(),
+        "run_id": contract["run_id"],
+        "depth": contract.get("depth", "experiment"),
+        "as_of": contract.get("as_of", ""),
+    }
+    for name, status in (
+        ("do_not_generate.md", "do_not_generate"),
+        ("phase4/work/failed_card.json", "failed_validation"),
+        ("phase_3_failed.md", "failed_validation"),
+        ("needs_work.json", "needs_work"),
+    ):
+        if src.present(run / name):
+            result.update(status=status, reason=src.add(run / name))
+            return result
+
+    # Follow the actual candidate chosen by the skeleton, never the newest filename.
+    mechanism = "phase4/work/mechanism_record.json"
+    expansion = "phase4/work/phase4_expansion.json"
+    card = "phase4/idea.detail.en.md"
+    render = "phase4/work/render_status.json"
+    hits = "phase3_collision/collision_hits.json"
+    selected, built = _receipt(src, run, "skeleton")
+    choices = selected & CANDIDATES
+    _, collisions = _receipt(src, run, "collision")
+    technical_inputs, technical = _receipt(src, run, "technical_assemble")
+    final_inputs, final = _receipt(src, run, "final_assemble")
+    published, outputs = _receipt(src, run, "publication")
+    if "phase4/work/repaired_technical.json" in final_inputs:
+        repair_inputs, repaired = _receipt(src, run, "technical_repair_materialize")
+        if not choices & repair_inputs or not repaired & final_inputs:
+            raise ValueError("Unbound technical repair")
+        final_inputs = repair_inputs
+    if (
+        len(choices) != 1
+        or mechanism not in built
+        or "phase4/work/phase4_skeleton.json" not in built & technical_inputs
+        or "phase4/work/technical_expansion.json" not in technical & final_inputs
+        or hits not in selected & collisions
+        or expansion not in final & published
+        or not {card, render} <= outputs
+    ):
+        raise ValueError(
+            "Incomplete Idea Spark candidate, collision or publication link"
+        )
+    candidate = choices.pop()
+    record = src.read(run / mechanism)
+    version = _digest(src.read(run / candidate))
+    if record.get("candidate_sha256") != version:
+        raise ValueError("Mechanism record belongs to a different candidate")
+    detail = src.read(run / expansion)
+    validation = src.read(run / render)
+    failed = (
+        "FAILED VALIDATION" in str(detail.get("proposal_status", ""))
+        or "FAILED VALIDATION" in (run / card).read_text(encoding="utf-8")
+        or any(
+            f.get("severity") == "fail"
+            for f in validation.get("validation_findings", [])
+        )
+    )
+    result.update(
+        status="failed_validation" if failed else "proposal_only",
+        candidate=src.add(run / candidate),
+        candidate_sha256=version,
+        mechanism=src.add(run / mechanism),
+        dataflow=record.get("dataflow_status", "unknown"),
+        card=src.add(run / card),
+        retrieval_coverage=detail.get("retrieval_coverage", []),
+        pools=[src.add(run / hits)],
+    )
+    post = "phase3_revise/collision/collision_hits.json"
+    if src.present(run / post):
+        _, revised = _receipt(src, run, "post_collision")
+        if post not in revised:
+            raise ValueError("Unbound post-revision evidence")
+        result["pools"].append(src.add(run / post))
+    for name in (
+        "phase0/retrieval_coverage.json",
+        "phase3_collision/collision_coverage.json",
+        "phase3_revise/post_revision_audit.json",
+        "phase3_revise/novelty_reaudit.json",
+    ):
+        if src.present(run / name):
+            src.add(run / name)
+    return result
+
+
+def _review(args, src):
+    contract = args.contract or "idea-stage/docs/research_contract.md"
+    if not args.contract and not src.present(contract):
+        contract = "docs/research_contract.md"
+    out = {"contract": src.add(contract), "status": "unavailable"}
+    if not args.audit and not src.present("EXPERIMENT_AUDIT.json"):
+        return out
+    out["audit"] = src.add(args.audit or "EXPERIMENT_AUDIT.json")
+    audit = src.read(out["audit"])
+    status = str(audit["integrity_status"]).lower()
+    if status not in {"pass", "warn", "fail", "unavailable"}:
+        raise ValueError("Unknown ARIS integrity status")
+    hashes = audit.get("audited_input_hashes", {})
+    if not isinstance(hashes, dict):
+        raise ValueError("Invalid ARIS input hashes")
+    for name, expected in hashes.items():
+        if not isinstance(expected, str):
+            raise ValueError("Missing ARIS input hash")
+        src.add(name, expected.removeprefix("sha256:"))
+    out.update(
+        status=status,
+        inputs_bound=bool(hashes),
+        acceptance_status=audit.get("acceptance_status", "unknown"),
+        executor_family=audit.get("executor_family"),
+        reviewer_family=audit.get("reviewer_family"),
+        verdict_id=audit.get("verdict_id"),
+        claims=audit.get("claims", []),
+    )
+    return out
+
+
+def _reversals(data):
+    """Compare signs only within a single tuning setting, metric and study."""
+    signs = {}
+    for row in data.get("comparisons", []):
+        for reference in ("baseline", "control"):
+            value = row.get("candidate_minus_" + reference)
+            if value is None or value == 0:
+                continue
+            signs.setdefault((row["tune"], reference), set()).add(value > 0)
+    return [
+        {"tune": key[0], "reference": key[1]}
+        for key, observed in signs.items()
+        if len(observed) > 1
+    ]
+
+
+def _training_scope(root, key, data, limits):
+    """Propagate the evaluation boundary even when a user-supplied scope is broader."""
+    if "project_context" in data:
+        from forge_training import project_context
+
+        if data["project_context"] != project_context(root):
+            raise ValueError(
+                "Training evidence belongs to a different question or workflow"
+            )
+    if "study_id" in data:
+        if "index" in data or data.get("status") not in (
+            "complete",
+            "undertrained",
+            "incomplete",
+            "unmatched",
+        ):
+            raise ValueError("Use a Forge study report, not a single trial or plan")
+        if (
+            key.startswith("training/runs/")
+            and Path(key).parent.name != data["study_id"]
+        ):
+            raise ValueError("Study ID does not match its training directory")
+        if type(data.get("synthetic")) is not bool:
+            limits.add("synthetic_unknown")
+        limits.add("validation_only")
+        return "forge", "unmeasured"
+
+    limits.add("native_index")
+    final = data.get("final_evaluation")
+    if final == "qualified" and (
+        data.get("status") != "imported"
+        or "sealed_metrics" not in data
+        or not all(
+            data.get(name)
+            for name in (
+                "validator_revision",
+                "task_tree_sha256",
+                "program_tree_sha256",
+            )
+        )
+    ):
+        final = "unverified"
+    if final not in ("qualified", "not_qualified", "unverified", "unmeasured"):
+        final = "unknown"
+    return "agsci", final
+
+
+def _learn(args, src):
+    change = {}
+    for key in ("scope", "before", "after"):
+        text = " ".join(getattr(args, key).split())
+        if not text:
+            raise ValueError(f"Empty {key}")
+        change[key] = text
+    if change["before"] == change["after"]:
+        raise ValueError("Describe what changed in the next prediction or control")
+    limits = set()
+    if args.reason in ("undertrained", "implementation", "inconclusive"):
+        limits.add(args.reason)
+    runs = []
+    sources = list(dict.fromkeys(src.add(name) for name in args.source))
+    for key in sources:
+        training = key.startswith("training/runs/")
+        if training and not (
+            Path(key).match("training/runs/*/report.json")
+            or Path(key).match("training/runs/*/report-*.json")
+        ):
+            raise ValueError(
+                "Use the Forge study report in training/runs/STUDY_ID/report.json"
+            )
+        if key.lower().endswith(".json"):
+            data = src.read(key)
+            if data.get("synthetic") is True:
+                limits.add("synthetic")
+            if training and "study_id" not in data:
+                raise ValueError("Expected a Forge study report")
+            if "study_id" in data or data.get("backend") == "agsci":
+                backend, final = _training_scope(src.root, key, data, limits)
+                limits.add("final_evaluation=" + final)
+                status = data.get("status", "unknown")
+                reversals = _reversals(data)
+                runs.append(
+                    {
+                        "source": key,
+                        "backend": backend,
+                        "synthetic": data.get("synthetic"),
+                        "id": data.get("study_id") or data.get("run_id"),
+                        "status": status,
+                        "scope": data.get("scope"),
+                        "horizons": data.get("horizons"),
+                        "metric": data.get("metric"),
+                        "direction": data.get("direction"),
+                        "search_outcome": data.get("reported_search_outcome"),
+                        "sign_reversals": reversals,
+                        "final_evaluation": final,
+                    }
+                )
+                if status != "complete":
+                    limits.add(
+                        status
+                        if status
+                        in {"incomplete", "unmatched", "undertrained", "imported"}
+                        else "unknown"
+                    )
+                if reversals:
+                    limits.add("horizon_sensitive")
+    return dict(
+        change, sources=sources, runs=runs, status=args.reason, limits=sorted(limits)
+    )
+
+
+def _events(root):
+    folder = _inside(root, LEDGER)
+    records = []
+    for path in folder.glob("*.json"):
+        event = _read(_inside(root, path))
+        if path.stem != _digest(event)[:16]:
+            raise ValueError(f"Changed evidence record {path.name}")
+        records.append(dict(event, id=path.stem))
+    return sorted(records, key=lambda e: e["recorded"])
+
+
+def _current(root, event):
+    if event["kind"] == "learn" and any("backend" not in run for run in event["runs"]):
+        # Old lessons could promote a synthetic trial receipt. Rebind the report.
+        return False
+    if event["kind"] in {"spark", "review"} or event.get("runs"):
+        plan = _read(_inside(root, "forge-plan.json"))
+        if event["workflow"] != plan["workflow"]:
+            return False
+    for name, digest in event["files"].items():
+        path = _inside(root, name)
+        if digest is None and not path.exists():
+            continue
+        if not path.is_file() or _sha(path) != digest:
+            return False
+    return True
+
+
+def _families(event):
+    families = [event.get(name + "_family") for name in ("reviewer", "executor")]
+    if not all(isinstance(name, str) for name in families):
+        return "unknown"
+    reviewer, executor = (name.strip().casefold() for name in families)
+    if {"", "unknown", "unavailable", "n/a"} & {reviewer, executor}:
+        return "unknown"
+    return "same" if reviewer == executor else "distinct"
+
+
+def review_context(project):
+    """Return only summary fields from the latest review. Never fall back to older evidence."""
+    root = Path(project).resolve()
+    latest = next((e for e in reversed(_events(root)) if e["kind"] == "review"), None)
+    if not latest or not _current(root, latest):
+        return None
+    return {
+        "id": latest["id"],
+        "contract": latest["contract"],
+        "audit": latest.get("audit"),
+        "has_audit": bool(latest.get("audit")),
+        "status": latest["status"],
+        "inputs_bound": latest.get("inputs_bound", False),
+        "families": _families(latest),
+        "acceptance_status": latest.get("acceptance_status", "unknown"),
+    }
+
+
+def _append(path, marker, text):
+    if path.is_symlink():
+        raise ValueError("Refusing to write through a linked file")
+    with path.open("a+", encoding="utf-8") as stream:
+        fcntl.flock(stream, fcntl.LOCK_EX)
+        stream.seek(0)
+        if marker not in stream.read():
+            stream.write(text)
+            stream.flush()
+
+
+def _save(root, kind, data, src):
+    now = datetime.now(timezone.utc).isoformat()
+    plan = _read(_inside(root, "forge-plan.json"))
+    event = dict(
+        data, recorded=now, kind=kind, workflow=plan["workflow"], files=src.files
+    )
+    if not _current(root, event):
+        raise ValueError("Evidence changed while recording")
+    key = _digest(event)[:16]
+    folder = _inside(root, LEDGER)
+    folder.mkdir(exist_ok=True)
+    log = _inside(root, "research-wiki/log.md")
+    with (folder / (key + ".json")).open("x", encoding="utf-8") as stream:
+        stream.write(json.dumps(event, indent=2, ensure_ascii=False) + "\n")
+    _append(
+        log,
+        key,
+        f"\n- {now} · Forge {kind} [{key}](forge/{key}.json) · {data['status']}\n",
+    )
+    print(f"{key}  {kind}  {data['status']}")
+
+
+def _export(root, args):
+    event = next(
+        (e for e in _events(root) if e["id"] == args.id and e["kind"] == "learn"), None
+    )
+    if (
+        not event
+        or not _current(root, event)
+        or {"synthetic", "synthetic_unknown"}.intersection(event["limits"])
+    ):
+        raise ValueError("Select a current, non-synthetic lesson ID")
+    folder = args.memory_dir.expanduser().resolve()
+    folder.mkdir(parents=True, exist_ok=True)
+    marker = f"Forge lesson {args.id}"
+    limits = ", ".join(event["limits"]) or "limited to the recorded comparison"
+    text = (
+        f"\n\n## {marker}\n\n"
+        f"- Scope · {event['scope']}\n- Earlier prediction or control · {event['before']}\n"
+        f"- Next prediction or control · {event['after']}\n"
+        f"- Evidence · {event['status']} · {limits}. Longer training remains unknown.\n"
+    )
+    _append(folder / (args.store + "-memory.md"), marker, text)
+    print(f"Recorded {marker} in {args.store}-memory.md")
+
+
+def step_context(project, stage):
+    """Expose references only. Scientific judgments remain with the requested step."""
+    root = Path(project).resolve()
+    records = _events(root)
+    lines = []
+    for kind, use in (
+        ("spark", {"proposal", "novelty", "design", "decision"}),
+        ("review", {"decision", "memory", "writing"}),
+        ("learn", {"directions", "evidence", "proposal", "design", "memory"}),
+    ):
+        if stage not in use:
+            continue
+        entries = [e for e in records if e["kind"] == kind]
+        for event in entries[-3 if kind == "learn" else -1 :]:
+            ref = f"{LEDGER}/{event['id']}.json"
+            if not _current(root, event):
+                lines.append(f"Changed evidence · {ref}. Recheck before use.")
+                continue
+            lines.append(f"Local {kind} evidence · {event['status']} · {ref}")
+            if kind == "spark":
+                if event["status"] != "proposal_only":
+                    lines.append(
+                        "Retain this as a diagnostic record only. No validated proposal."
+                    )
+                else:
+                    lines.append(
+                        f"Derive from the candidate {event['candidate_sha256'][:12]} and mechanism sources. "
+                        "Check revision warnings. Reuse the collision pools and target retrieval gaps only."
+                    )
+            elif kind == "review":
+                if event["status"] == "fail":
+                    lines.append(
+                        "Integrity failed. Preserve the finding and downgrade confidence."
+                    )
+                if _families(event) != "distinct":
+                    lines.append(
+                        "Independent model family unconfirmed. Treat positive judgments as provisional."
+                    )
+                if not event.get("inputs_bound"):
+                    lines.append("Provisional only. Audit input hashes unavailable.")
+                lines.append(
+                    "Compare with the original contract. Report integrity, independence and remaining gaps separately."
+                )
+            else:
+                if event["limits"]:
+                    lines.append("Limits · " + ", ".join(event["limits"]))
+                if "synthetic" in event["limits"]:
+                    lines.append(
+                        "Synthetic fixture only. Exclude from research conclusions."
+                    )
+                    continue
+                if "synthetic_unknown" in event["limits"]:
+                    lines.append(
+                        "Study provenance unknown. Recheck the report before research use."
+                    )
+                    continue
+                if len(event["sources"]) > 1:
+                    lines.append(
+                        "Compare the evidence across sources. Revisit the assumption that conflicts with the observations."
+                    )
+                lines.append(
+                    "Check scope and limits. Compare before and after, then state which prediction or control changes."
+                )
+    return "\n".join(lines)
+
+
+def _handle(args):
+    root = args.project.expanduser().resolve()
+    if (
+        not _inside(root, "forge-plan.json").is_file()
+        or not _inside(root, "research-wiki").is_dir()
+    ):
+        raise ValueError("Expected a Forge project with Research Wiki")
+    kind = args.action
+    if kind == "export":
+        return _export(root, args)
+    if kind == "list":
+        for event in _events(root):
+            state = "current" if _current(root, event) else "changed"
+            print(event["id"], event["kind"], event["status"], state)
+        return
+    src = Sources(root)
+    src.add("question.md")
+    data = {"spark": _spark, "review": _review, "learn": _learn}[kind](args, src)
+    _save(root, kind, data, src)
+
+
+def register(commands):
+    main = commands.add_parser(
+        "evidence", help="Link local proposals, audits and lessons"
+    )
+    actions = main.add_subparsers(dest="action", required=True)
+    for name, tip in (
+        (
+            "spark",
+            "Bind a native Idea Spark run to its candidate and retrieval evidence",
+        ),
+        ("review", "Read an ARIS research contract and optional integrity audit"),
+        (
+            "learn",
+            "Record a scoped prediction change from one or several local results",
+        ),
+        ("list", "Check local evidence references for changed sources"),
+        ("export", "Append one selected lesson to local EvoSkills memory"),
+    ):
+        cmd = actions.add_parser(name, help=tip)
+        cmd.set_defaults(handler=_handle)
+        cmd.add_argument("project", type=Path)
+        if name == "spark":
+            cmd.add_argument("run_dir", type=Path)
+        elif name == "review":
+            cmd.add_argument("--contract")
+            cmd.add_argument("--audit")
+        elif name == "learn":
+            cmd.add_argument("--source", action="append", required=True)
+            for key in ("scope", "before", "after"):
+                cmd.add_argument("--" + key, required=True)
+            cmd.add_argument("--reason", choices=REASONS, default="observation")
+        elif name == "export":
+            cmd.add_argument("id")
+            cmd.add_argument("--memory-dir", type=Path, required=True)
+            cmd.add_argument(
+                "--store", choices=("experiment", "ideation"), default="experiment"
+            )

@@ -1,6 +1,6 @@
 # AutoResearch Forge
 
-**v3.0.0 · 按研究问题挑选技能，把不同插件的技能组合在同一步。**
+**v3.1.0 · 按研究问题挑选技能，把不同插件的技能组合在同一步。**
 
 [English](README.md) · [科研工作流](#科研工作流) · [构建和安装](#构建和安装) · [试用项目](#试用一个研究项目) · [更新记录](CHANGELOG.md) · [引用 Forge](CITATION.cff) · [BibTeX](references.bib) · [作者与改动声明](NOTICE.md) · [许可说明](LICENSE.md)
 
@@ -12,7 +12,7 @@
 | --- | ---: | --- |
 | [Orchestra AI Research](https://github.com/Orchestra-Research/AI-Research-SKILLs) | 98 | 重新定义问题、借鉴跨领域机制、准备训练与评测 |
 | [EvoScientist](https://github.com/EvoScientist/EvoScientist) | 1 | 对照过去的证据提出竞争解释，连接原生程序、WebUI 和 16 个 [EvoSkills](https://github.com/EvoScientist/EvoSkills) |
-| [ResearchStudio Idea](https://github.com/microsoft/ResearchStudio/tree/063f10088af49909e1a4a7ea8d29efe19633f34e/ResearchStudio-Idea) | 4 | 用 Idea Spark 深入发展一个方案，检索论文、核对重合度，按需评价方案 |
+| [ResearchStudio Idea](https://github.com/microsoft/ResearchStudio/tree/e1aa159942687f5828b935eace36c02fb64ad7f3/ResearchStudio-Idea) | 4 | 用 Idea Spark 深入发展一个方案，检索论文、核对重合度，按需评价方案 |
 | [Agentic Scientist v3](https://github.com/SakanaAI/AI-Scientist-v3) | 3 | 准备实验任务、预览、执行已授权的实验、查看结果 |
 | [ARIS](https://github.com/wanshuiyin/Auto-claude-code-research-in-sleep) | 88 | 查新、审计实验、核对结论、维护 Research Wiki |
 
@@ -27,19 +27,22 @@ flowchart TD
     Q["研究问题"] --> P["按问题推荐组合<br/>可调整技能和顺序"]
     K["技能目录<br/>按能力、来源筛选"] --> P
     P --> F["forge-plan.json<br/>技能与交接文件"]
-    F --> A["架构与优化器<br/>推导机制与训练对照"]
+    F --> I["Orchestra + EvoSkills<br/>发散问题与竞争解释"]
+    I --> M["Idea Spark + ARIS<br/>固定候选版本并推导机制"]
+    M --> A["架构与优化器<br/>推导机制与训练对照"]
     F --> B["理论研究<br/>推导、证明与复核"]
     F --> C["实验搜索<br/>任务、预算与评测"]
     A --> D["交付设计"]
     C --> D
     D -->|已授权执行| E["实验记录与证据审查"]
-    E --> W["Research Wiki<br/>更新下一轮预测"]
+    E --> R["ARIS 审计与 Orchestra 跨实验归纳"]
+    R --> W["Research Wiki<br/>更新下一轮预测"]
     B --> W
-    W -.-> P
+    W -.-> I
     classDef default fill:#E5F2FF,stroke:#339CFF,color:#155892,stroke-width:1px,rx:14px,ry:14px,font-size:13px
 ```
 
-图中展示了三种组合。每个项目只采用选中的步骤。`forge.py plan` 根据中英文关键词推荐一个[内置模板](forge_recipes.py)，显示匹配词。遇到多重意图，可用 `--workflow` 指定。**只要求设计时，交付方案后就停止。** 计划中的步骤不构成实验授权。
+例如，“用 AdamW 训练一个新架构”进入架构研究，“只推导新优化器，不做超参搜索”只保留推导。`forge.py plan` 使用中英文规则区分研究对象、背景工具和否定表达，显示匹配词、备选模板及推断出的终点。遇到歧义可用 `--workflow` 指定[模板](forge_recipes.py)，用 `--through` 选择截止步骤。**计划不会自动启动模型、训练或评审。**
 
 | 模板 | 研究任务和组合示例 |
 | --- | --- |
@@ -94,6 +97,17 @@ flowchart TD
 
 归档时，ARIS 会在 `research-wiki/` 中关联方案、论文和实验记录。下一轮先读相关卡片，再写明哪些预测或对照因此改变。例如，如果配平更新幅度后早期优势消失，下一次比较优化器时就保留这个对照。EvoScientist 的会话记忆单独保存，需要显式转交才能共享。
 
+### 从候选机制到下一轮预测
+
+| 要解决的问题 | Forge 的处理方式 |
+| --- | --- |
+| 怎样避免过早集中在同一种局部修改？ | 通用、架构和优化器模板结合 Orchestra 的跨领域思考与 EvoSkills 的 `research-ideation`，先比较能导出不同预测的解释。原生技能需要已有的 EvoScientist 会话。 |
+| 推导的对象和查新的对象是否一致？ | `evidence spark` 核验候选版本和原生回执。推导与查新沿用同一条机制记录，保留校验失败和未覆盖的文献。 |
+| 短训落后能否说明方法无效？ | [训练平台](docs/training.md)在相同种子、样本顺序、调参机会与计算预算下比较基线、简单对照和候选，按预定训练长度出具曲线。开发集结果和原生隔离终评分开记录。 |
+| 失败如何影响下一轮？ | `evidence review` 关联原始主张和审计。Orchestra 跨实验比较后，用 `evidence learn` 写明预测或对照改了什么。`step` 引用适用记录。可以[按条导出](docs/evidence.md)到本地 EvoSkills 记忆。 |
+
+`train init PROJECT --demo` 准备合成数据示例，`train plan PROJECT` 显示试验矩阵。只有显式调用 `train run PROJECT` 才执行本地训练。另有[可选 PyTorch 语言模型](training/causal_lm.py)和自定义训练器接口。`train slurm` 只生成数组脚本。
+
 ## 构建和安装
 
 使用 Linux、Git、Python 3.9 或更新版本，以及支持 `codex plugin` 的 Codex CLI。构建器只使用 Python 标准库，按[固定版本](sources.lock.json)读取上游源文件。构建和注册不会调用模型或启动实验。
@@ -105,7 +119,7 @@ python3 build.py
 python3 -m unittest discover -s tests -v
 ```
 
-**从 v1 或 v2 升级**时请保留旧版目录和研究项目。若此前注册过同名本地市场，在新版本构建和测试通过后执行一次 `codex plugin marketplace remove autoresearch-forge`，解除与旧路径的绑定。首次安装跳过这一步。
+**从更早版本升级**时请保留旧版目录和研究项目。若此前注册过同名本地市场，在新版本构建和测试通过后执行一次 `codex plugin marketplace remove autoresearch-forge`，解除与旧路径的绑定。首次安装跳过这一步。
 
 在新版仓库根目录执行以下命令。可省略不需要的插件，避免从多个市场重复启用同名插件。保留生成的市场目录，注册后新开 Codex 会话。
 
@@ -138,7 +152,7 @@ python3 forge.py plan --workflow custom --question "新模块的收益来自哪�
   --use design=orchestra-ai-research:ml-training-recipes,aris:ablation-planner
 ```
 
-**创建并调整项目**。`init` 在全新目录保存 `question.md`、[项目指引](WORKFLOW.md) `AGENTS.md`、`forge-plan.json`、`handoffs/` 和空白 `research-wiki/`。以下示例先生成架构研究计划，再替换构思技能并增加消融设计。可用 `--skip novelty` 跳过查新，适合只想先推演机制的场合。
+**创建并调整项目**。`init` 在全新目录保存 `question.md`、[项目指引](WORKFLOW.md) `AGENTS.md`、`forge-plan.json`、`handoffs/` 和空白 `research-wiki/`。以下示例先生成架构研究计划，再替换构思技能并增加消融设计。`--skip novelty` 只移除外层查新步骤，Idea Spark 仍有内部检索。仅需推导时可单选 `aris:formula-derivation`。
 
 ```bash
 python3 forge.py init ../architecture-study --question "新的循环架构需要学习哪些状态？" --through design
@@ -146,15 +160,16 @@ python3 forge.py replan ../architecture-study --use proposal=aris:formula-deriva
   --add design=aris:ablation-planner
 python3 forge.py step ../architecture-study design
 python3 forge.py status ../architecture-study
-python3 forge.py doctor ../architecture-study
+python3 forge.py doctor ../architecture-study --stage design
 ```
 
 - `--use` 替换该步的技能或加入新步骤，`--add` 追加技能。多个技能用逗号分隔，多个步骤分别传参。`--through` 包含指定的最后一步。使用 `replan --through results` 可从设计延长到结果，保留当前选项并补回后续模板默认值。指定 `--workflow` 会从所选模板重新开始。重新规划不会清理旧笔记，复用前需检查是否仍适用。
-- `step` 输出供 Codex 使用的单步任务说明。`status` 只显示技能、文件是否存在和知识卡片数量。`doctor` 检查计划需要的本地文件、原生程序和源码版本，缺失或不匹配时返回非零。它不验证 Codex 启用状态、账号、模型服务或 GPU。`skills`、`plan`、`step` 和 `doctor` 支持 `--json`。
+- `step` 提示单步任务和相关证据。`status` 在研究问题或前置步骤变化后将受影响的旧笔记标为 `stale`。先核对原始范围，再修订交接记录。
+- `doctor` 默认检查所选技能、版本、Python 依赖、阶段适用范围和已知原生输入，存在缺口时返回非零。`--files-only` 只检查安装文件和版本。`--stage` 只检查当前步骤。`--context` 指向已有 v3 任务或阶段目录，`--evo-workspace` 指向已有 EvoScientist 工作区。目录存在无法证明原生会话、服务账号或 GPU 可用。`skills`、`plan`、`step` 和 `doctor` 支持 `--json`。
 - 原生技能须在相应应用的授权会话或实验阶段使用。目录中的宿主入口仅标明访问方式。Forge 不会为某个内部技能启动整个实验，也不会自动同步私人历史。若缺少可选运行环境，可按下方说明安装，或用 `--use evidence=aris:research-lit` 调整此例。
 - 在 `../architecture-study` 启动 `codex` 后，可以请它“按照 forge-plan.json，只做 design，给出配平训练预算和区分机制的消融，不启动训练”。项目默认通过 `.gitignore` 忽略全部内容，分享前请检查实际文件。
 
-**旧项目迁移**。`status` 可直接查看 v2 项目。显式执行 `python3 forge.py replan 旧项目路径 --workflow auto` 时，原版项目指引会备份为 `AGENTS.v2.md`，再写入新版指引和计划。已有自定义指引会保留并停止迁移，可新建项目后按需合并。
+**旧项目迁移**。`status` 支持 v2 和 v3.0。`replan PROJECT --workflow auto` 会重新选择默认组合，并备份未修改的 v2 或 v3.0 指引。v3.0 的自定义指引保留原样。无计划且有自定义指引的旧项目需手动合并。新项目会写入 ARIS 只读角色文件。
 
 ## 额外运行环境
 

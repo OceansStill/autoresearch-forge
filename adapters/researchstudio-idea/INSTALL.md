@@ -21,12 +21,11 @@ uv pip install --python "$VENV/bin/python" \
   -r "$PLUGIN/skills/paper-search/requirements.txt" \
   -r "$PLUGIN/skills/idea-spark/requirements.txt"
 uv pip check --python "$VENV/bin/python"
-source "$VENV/bin/activate"
-python "$PLUGIN/skills/paper-search/scripts/search_papers.py" --help
-python "$PLUGIN/skills/idea-spark/scripts/run.py" --help
+python3 "$PLUGIN/skills/paper-search/scripts/search_papers.py" --help
+python3 "$PLUGIN/skills/idea-spark/scripts/run.py" check_connectors
 ```
 
-Use the same Python environment when running the skills. Start Codex from this shell or give it the interpreter path. The two help commands perform no live search. Database access may be limited by credentials, throttling or network policy. This build reads settings from the process environment and disables automatic discovery of `.env` files. Keep optional secrets outside the repository and plugin cache. Only pass public search terms to remote services.
+The generated Paper Search and Idea Spark Python entrypoints automatically select this environment when present. Without it they use the invoking interpreter. Activate the environment explicitly when running auxiliary scripts that import these packages. The example checks local dependencies. It does not confirm live source access. Optional OpenReview access uses `OPENREVIEW_USER` and `OPENREVIEW_PASS`. Database access may be limited by credentials, throttling or network policy. This build reads settings from the process environment and disables automatic discovery of `.env` files. Keep optional secrets outside the repository and plugin cache. Only pass public search terms to remote services.
 
 ## Running individual skills
 

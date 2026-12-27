@@ -2,13 +2,18 @@
 
 import os
 from pathlib import Path
+import subprocess
+import sys
 
 root = (
     Path(os.environ.get("RESEARCH_PLUGIN_HOME", "~/.local/share/research-plugins"))
     .expanduser()
     .resolve()
 )
-repo = root / "src/agsci"
+launcher = Path(__file__).resolve().parents[3] / "scripts/runtime.py"
+repo = Path(
+    subprocess.check_output([sys.executable, launcher, "root"], text=True).strip()
+)
 py = repo / ".venv/bin/python"
 script = (
     repo
@@ -18,8 +23,6 @@ script = (
     / Path(__file__).name
 )
 if __name__ == "__main__":
-    import sys
-
     if not (py.exists() and script.is_file()):
         raise SystemExit("See the plugin INSTALL.md to install the full harness.")
     os.environ["AGSCI"] = str(repo)

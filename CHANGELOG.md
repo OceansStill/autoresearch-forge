@@ -1,5 +1,13 @@
 # AutoResearch Forge changes
 
+## 3.1.0
+
+- Match the research object separately from background optimizers, negation and requested stopping points. Keep structural design, diagnosis and proof requests distinct. Flag inherited notes after scope changes.
+- Pair EvoSkills discovery with Orchestra, Idea Spark revisions with derivations, and ARIS assessment with cross-experiment synthesis. The new [evidence commands](docs/evidence.md) track native receipts and changes to predictions, with explicit local exports.
+- Add [matched training](docs/training.md), a PyTorch causal language model example, a CPU fixture, Slurm array generation, study reports and verification of existing Agentic Scientist final receipts.
+- Refresh ARIS, ResearchStudio and Agentic Scientist [pins](sources.lock.json) and attribution. Select a dedicated ResearchStudio environment when installed. Preserve existing Agentic Scientist installs, add optional local Podman connectivity and check native inputs with `doctor`. Use `--files-only` for the earlier installation check.
+- Build into a fresh directory. To adopt the new default combinations in an existing project, use `replan PROJECT --workflow auto` after reviewing local selections. The original v3.0 project guide is backed up when unchanged. Custom instructions stay in place.
+
 ## 3.0.0
 
 - Added a [catalog](catalog/skills.tsv) with ten capability labels for 223 upstream skills and two Forge launchers. The same five plugins provide 194 Codex entrypoints. The other 31 entries identify native skills in EvoScientist and Agentic Scientist v3.

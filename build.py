@@ -89,7 +89,14 @@ def aris(dest, work, sources):
         "skills/paper-write/templates/neurips2025.tex",
         "skills/paper-write/templates/icml2025.tex",
     ]
-    paths = ["LICENSE", "skills/skills-codex", "tools", "templates", *extras]
+    paths = [
+        "LICENSE",
+        "skills/skills-codex",
+        "agents/aris-fanout-leaf.toml",
+        "tools",
+        "templates",
+        *extras,
+    ]
     source = ADAPTERS / "aris"
     note = (source / "paths.md").read_text().strip()
     idea_note = (source / "idea-creator.md").read_text().strip()
@@ -161,6 +168,11 @@ def runtime(dest, name):
             (ROOT / "LICENSES/EvoScientist-Apache-2.0.txt").read_bytes(),
         )
         write(dest / "scripts/skills.py", (src / "skills.py").read_bytes())
+    else:
+        write(
+            dest / "scripts/container_host.py",
+            (ADAPTERS / "container_host.py").read_bytes(),
+        )
     write(dest / "UPSTREAM.json", lock)
     write(dest / "skills" / name / "SKILL.md", (src / "SKILL.md").read_bytes())
     write(dest / "INSTALL.md", (src / "INSTALL.md").read_bytes())
