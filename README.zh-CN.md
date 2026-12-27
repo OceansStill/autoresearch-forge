@@ -2,7 +2,7 @@
 
 **v2.0.0 · 五个 Codex 科研插件，一个可选的本地研究知识库。**
 
-[English](README.md) · [项目工作流](WORKFLOW.md) · [更新记录](CHANGELOG.md) · [引用 Forge](CITATION.cff) · [BibTeX](references.bib) · [作者与改动声明](NOTICE.md) · [许可说明](LICENSE.md)
+[English](README.md) · [科研工作流](#科研工作流) · [构建和安装](#构建和安装) · [试用项目](#试用一个研究项目) · [更新记录](CHANGELOG.md) · [引用 Forge](CITATION.cff) · [BibTeX](references.bib) · [作者与改动声明](NOTICE.md) · [许可说明](LICENSE.md)
 
 假设一个新优化器在训练初期领先，随后却落后了。是更新规则本身有优势，还是学习率恰好适合最初几步？可以让 Codex 提出竞争解释，查找最接近的论文，设计能区分两种解释的实验，并把证据保留给下次研究。
 
@@ -16,7 +16,42 @@
 | [Agentic Scientist v3](https://github.com/SakanaAI/AI-Scientist-v3) | 3 | 准备实验任务、预览、执行已授权的实验、查看结果 |
 | [ARIS](https://github.com/wanshuiyin/Auto-claude-code-research-in-sleep) | 88 | 查新、审计实验、核对结论、维护 Research Wiki |
 
-合计 **194 个 Codex 技能**。16 个原生 EvoSkills 在 EvoScientist 内使用，另行统计。每个插件都可以单独使用，也可以在新研究目录启用下面的协作流程。
+合计 **194 个 Codex 技能**。16 个原生 EvoSkills 在 EvoScientist 内使用，另行统计。每个插件都可以单独使用。
+
+## 科研工作流
+
+把研究问题写在 `question.md` 中，Codex 会根据[项目指引](WORKFLOW.md)协调所需的插件。你可以从任意一步开始。**如果只要求实验设计，交付方案后就停止。** 实验只在你授权的范围内运行。
+
+```mermaid
+flowchart TD
+    Q["研究问题"] --> A["Orchestra AI Research<br/>重新定义问题"]
+    Q --> B["EvoScientist<br/>对照证据比较不同解释"]
+    A --> P["ResearchStudio Idea<br/>提出可检验的机制"]
+    B --> P
+    P --> N["ARIS + ResearchStudio<br/>查新与文献对照"]
+    N --> D["Agentic Scientist v3<br/>设计对照实验"]
+    D -->|只要设计| S["交付实验方案"]
+    D -->|已授权执行| R["Agentic Scientist v3<br/>运行实验"]
+    R --> V["ARIS<br/>审计结果并核对结论"]
+    V --> W[("Research Wiki")]
+    W -.->|下一轮研究| Q
+```
+
+### 用一个问题串起多次会话
+
+以上面的优化器为例，关键问题是让基线每一步的参数更新幅度与新方法相当后，新方法是否仍能在训练初期领先。Codex 按任务需要写下交接记录，下一次会话可以沿着同一个问题继续。
+
+| `handoffs/` 下的文件 | 在这个例子中记录什么 |
+| --- | --- |
+| `directions.md` | 重新定义问题。早期优势来自更新方向，还是仅仅来自更新幅度？ |
+| `evidence.md` | 核对旧实验是否记录了参数更新量的范数和验证曲线，标出缺失的测量。 |
+| `proposal.md` | 写出预测。如果优势来自方向，配平更新幅度后，新方法在训练初期仍应领先。 |
+| `novelty.md` | 哪些论文已检验过这条预测？对照有何不同？检索还遗漏了哪些范围？ |
+| `design.md` | 固定初始权重、数据顺序和训练词元预算，加入更新幅度匹配的基线，提前选定评测时间点。 |
+| `results.md` | 对已授权执行的实验，记录命令、运行目录、实测更新幅度、曲线和失败尝试。 |
+| `decision.md` | 判断证据更支持哪种解释，列出未解问题。如果只做了短训，长期表现仍然未知。 |
+
+归档时，ARIS 会在 `research-wiki/` 中关联方案、论文和实验记录。下一轮先读相关卡片，再写明哪些预测或对照因此改变。例如，如果配平更新幅度后早期优势消失，下一次比较优化器时就保留这个对照。EvoScientist 的会话记忆单独保存，需要显式转交才能共享。
 
 ## 构建和安装
 
@@ -58,7 +93,7 @@ codex
 
 > 请用 Forge 从两个角度重新定义问题，深入发展一个机制，设计能把它和学习率效应区分开的实验。到实验设计为止，标明哪些内容还没有验证。
 
-Codex 根据[项目指引](WORKFLOW.md)在 `handoffs/` 保存本次任务需要的记录。新项目在查新时会让 ARIS 按可用情况调用 ResearchStudio 的 Scoop Check 和 Paper Search。Idea Quality 只在需要时使用。文献重合分数或实验预览都不能证明方法有效。
+这条请求到 `handoffs/design.md` 为止。查新时，ARIS 会按可用情况调用 ResearchStudio 的 Scoop Check 和 Paper Search。Idea Quality 只在需要时使用。文献重合分数或实验预览都不能证明方法有效。
 
 五个插件通过本地文件交接。`forge.py` 负责初始化和查看记录，不会自行调用模型或同步私人会话。`status` 只报告文件是否存在和知识卡片数量。新项目的 Git 忽略规则默认覆盖目录中全部文件，分享前请检查实际内容。
 

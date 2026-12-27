@@ -2,7 +2,7 @@
 
 **v2.0.0 · Five research plugins for Codex, with a shared local research notebook.**
 
-[中文说明](README.zh-CN.md) · [Project workflow](WORKFLOW.md) · [Changes](CHANGELOG.md) · [Cite Forge](CITATION.cff) · [BibTeX](references.bib) · [Credits](NOTICE.md) · [Licensing](LICENSE.md)
+[中文说明](README.zh-CN.md) · [Research workflow](#research-workflow) · [Install](#build-and-install) · [Try a project](#try-a-project) · [Changes](CHANGELOG.md) · [Cite Forge](CITATION.cff) · [BibTeX](references.bib) · [Credits](NOTICE.md) · [Licensing](LICENSE.md)
 
 Suppose an optimizer wins early in training and falls behind later. What would distinguish a better update rule from a learning rate that simply suits the first few steps? Forge gives Codex tools to develop competing explanations, check related work, design a matched test and remember what the result actually showed.
 
@@ -16,7 +16,42 @@ Suppose an optimizer wins early in training and falls behind later. What would d
 | [Agentic Scientist v3](https://github.com/SakanaAI/AI-Scientist-v3) | 3 | Set up a task, preview an experiment, run an approved campaign and inspect results. |
 | [ARIS](https://github.com/wanshuiyin/Auto-claude-code-research-in-sleep) | 88 | Check novelty, audit experiments, evaluate claims and maintain the Research Wiki. |
 
-The marketplace has **194 Codex skills**. The 16 EvoSkills run inside EvoScientist and are counted separately. Each plugin works independently. A project can opt into the [shared workflow](WORKFLOW.md) below.
+The marketplace has **194 Codex skills**. The 16 EvoSkills run inside EvoScientist and are counted separately. Each plugin works independently.
+
+## Research workflow
+
+Start with the question in `question.md`. Codex uses the [project instructions](WORKFLOW.md) to coordinate the plugins you need. You can start at any step. **A request for a design ends with the plan.** Experiments run only within the scope you authorize.
+
+```mermaid
+flowchart TD
+    Q["Research question"] --> A["Orchestra AI Research<br/>Reframe the problem"]
+    Q --> B["EvoScientist<br/>Compare explanations"]
+    A --> P["ResearchStudio Idea<br/>Propose a mechanism"]
+    B --> P
+    P --> N["ARIS + ResearchStudio<br/>Check novelty"]
+    N --> D["Agentic Scientist v3<br/>Design the test"]
+    D -->|Design only| S["Deliver the plan"]
+    D -->|Run authorized| R["Agentic Scientist v3<br/>Run the test"]
+    R --> V["ARIS<br/>Assess the evidence"]
+    V --> W[("Research Wiki")]
+    W -.->|Next study| Q
+```
+
+### Following one question across sessions
+
+For the optimizer example, the key question is whether the early advantage survives once the baseline takes updates of comparable size. Codex writes only the notes relevant to the requested work. Each note gives the next step something concrete to check.
+
+| Note in `handoffs/` | What to record for this study |
+| --- | --- |
+| `directions.md` | Reframe the problem. Does the direction of each update matter, or just its size? |
+| `evidence.md` | Check earlier runs for update norms and validation curves. Flag any missing measurements. |
+| `proposal.md` | State a prediction. If direction explains the advantage, matching update norms should leave an early lead. |
+| `novelty.md` | Identify which papers already tested that prediction, how their controls differ and where the search was incomplete. |
+| `design.md` | Match initialization, data order and token budget. Include a baseline with matched update norms and choose evaluation points in advance. |
+| `results.md` | For authorized runs, link the commands, run directories, measured norms, curves and failed attempts. |
+| `decision.md` | Decide which explanation the comparison supports and what remains open. A short run leaves long-term performance unresolved. |
+
+When archiving, ARIS links the proposal, papers and experiment records in `research-wiki/`. On the next study, read those cards and record which prediction or control changed. For example, if matching update norms erased the lead, carry that control into the next optimizer comparison. EvoScientist session history stays separate unless explicitly transferred.
 
 ## Build and install
 
@@ -58,7 +93,7 @@ Try this request inside Codex.
 
 > Use Forge to reframe the question from two perspectives. Develop one mechanism and a test that separates it from a learning-rate explanation. Stop at the experiment design. Mark anything you could not verify.
 
-Codex follows the [project instructions](WORKFLOW.md) and writes relevant notes under `handoffs/`. For novelty work, the new project asks ARIS to consult ResearchStudio's Scoop Check and Paper Search when available. Idea Quality is optional. A preview or an overlap score cannot establish that a mechanism works.
+This request stops at `handoffs/design.md`. For novelty work, ARIS consults ResearchStudio's Scoop Check and Paper Search when available. Idea Quality is optional. A preview or an overlap score cannot establish that a mechanism works.
 
 The notes and Wiki carry evidence between sessions. The CLI only creates the project and lists the files it finds. It does not run the models, synchronize private histories or grade research. The project includes a local Git ignore rule for all its contents. Review what you intend to share before changing it.
 
