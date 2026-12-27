@@ -1,6 +1,7 @@
 """Matched validation curves and read-only Agentic Scientist campaign checks."""
 
 from collections import Counter
+from dataclasses import dataclass
 from hashlib import sha256
 import itertools
 import json
@@ -134,6 +135,30 @@ def candidate_binding(data):
     return {key: data[key] for key in keys}
 
 
+def implementation_binding(study):
+    revision = study.get("source_revision", "")
+    if str(revision).startswith("forge-byte-lm-v2:") and (
+        not study.get("implementation_sha256")
+        or revision != "forge-byte-lm-v2:" + study["implementation_sha256"]
+    ):
+        raise ValueError("Byte-LM revision differs from the configured implementation")
+    if "implementation_sha256" in study:
+        return {"implementation_sha256": study["implementation_sha256"]}
+    return {}
+
+
+def implementation_source(folder, study):
+    if "implementation_sha256" not in study:
+        return None
+    path = folder / "candidate.py"
+    if path.is_symlink() or not path.is_file():
+        raise ValueError("Expected a frozen candidate.py")
+    source = path.read_bytes()
+    if not source or sha256(source).hexdigest() != study["implementation_sha256"]:
+        raise ValueError("Candidate implementation changed. Configure a new study.")
+    return source
+
+
 def require_current(project, study):
     if study.get("project_context") != project_context(project):
         raise ValueError(
@@ -212,6 +237,7 @@ def check(study):
     if not isinstance(study, dict):
         raise ValueError("Expected a JSON study object")
     candidate_binding(study)
+    implementation_binding(study)
     if study["kind"] not in KINDS or study["direction"] not in ("min", "max"):
         raise ValueError("Invalid study kind or metric direction")
     if type(study["synthetic"]) is not bool:
@@ -265,6 +291,7 @@ def matrix(study, study_id):
         yield {
             "study_id": study_id,
             **candidate_binding(study),
+            **implementation_binding(study),
             **(
                 {"project_context": study["project_context"]}
                 if "project_context" in study
@@ -321,6 +348,7 @@ def curve(folder, trial):
 
 def run_trial(project, root, trial):
     require_current(project, trial)
+    implementation_source(root, trial)
     folder = root / str(trial["index"])
     if folder.is_symlink():
         raise ValueError("Preserving linked trial directory")
@@ -344,6 +372,7 @@ def run_trial(project, root, trial):
         "project_context": trial["project_context"],
         "index": trial["index"],
         **candidate_binding(trial),
+        **implementation_binding(trial),
     }
     try:
         with (folder / "log.txt").open("xb") as log:
@@ -371,6 +400,7 @@ def verified_curve(folder, trial):
         receipt.get("synthetic") is not trial["synthetic"]
         or receipt.get("project_context") != trial["project_context"]
         or candidate_binding(receipt) != candidate_binding(trial)
+        or implementation_binding(receipt) != implementation_binding(trial)
     ):
         raise ValueError(f"Trial provenance changed in {folder}")
     if receipt["status"] != "finished":
@@ -536,6 +566,7 @@ def report(root, study, trials):
     return {
         "study_id": root.name,
         **candidate_binding(study),
+        **implementation_binding(study),
         "kind": study["kind"],
         "source_revision": study["source_revision"],
         "project_context": study.get("project_context"),
@@ -561,11 +592,12 @@ def report(root, study, trials):
     }
 
 
-def native_check(run, *, search=False):
+def native_check(run, *, final_dir=None):
     """Run the pinned validator in isolation, with only its trusted checkout on the import path."""
     from build import PINS
     from forge_availability import source_dir
 
+    search = final_dir is None
     home = Path(
         os.environ.get("RESEARCH_PLUGIN_HOME", "~/.local/share/research-plugins")
     ).expanduser()
@@ -602,7 +634,7 @@ def native_check(run, *, search=False):
             "-B",
             str(ROOT / "training/verify_v3.py"),
             str(run),
-            *(["--check-search"] if search else []),
+            *(["--check-search"] if search else ["--final-dir", str(final_dir)]),
         ],
         cwd=checkout,
         capture_output=True,
@@ -614,10 +646,6 @@ def native_check(run, *, search=False):
     return dict(json.loads(result.stdout), validator_revision=rev)
 
 
-def verify_final(run):
-    return native_check(run)
-
-
 def local_artifact(path, directory=False):
     """Refuse redirected, partial or non-regular paths before inspecting data."""
     if path.is_symlink() or (
@@ -627,32 +655,138 @@ def local_artifact(path, directory=False):
     return path.exists()
 
 
-def check_envelope(run):
-    paths = []
-    for name in ("task", "investigation", "downstream", "final_evaluation"):
+FINAL_FILES = ("invocation.json", "final_manifest.json")
+
+
+def final_directories(run):
+    """Pinned v3 omits paths.final_evaluation_dir from its pipeline journal."""
+    default = run / "final_evaluation"
+    local_artifact(default, directory=True)
+    # Never search task resources, generated programs or other stage outputs
+    # for a substitute final. Do not follow links or descend into sealed results.
+    stages = {
+        "task",
+        "investigation",
+        "downstream",
+        "task_drafting",
+        "ablations",
+        "posthoc",
+        "paper",
+        "revision",
+        ".git",
+    }
+
+    def raise_error(error):
+        raise error
+
+    occupied_default = False
+    found_under_default = False
+    for root, dirs, files in os.walk(run, onerror=raise_error):
+        folder = Path(root)
+        if folder == run:
+            dirs[:] = [name for name in dirs if name not in stages]
+            continue
+        if folder == default:
+            occupied_default = bool(files or dirs)
+            dirs[:] = [name for name in dirs if name != "results"]
+        if (
+            "pipeline_events.jsonl" in files
+            or ".investigation_completion.json" in files
+        ):
+            # A nested campaign has its own search and final.
+            dirs.clear()
+            continue
+        if any(name in files or name in dirs for name in FINAL_FILES):
+            if folder.is_relative_to(default):
+                found_under_default = True
+            yield folder
+            dirs[:] = [name for name in dirs if name != "results"]
+    if occupied_default and not found_under_default:
+        yield default
+
+
+@dataclass(frozen=True)
+class RunEvidence:
+    paths: dict
+    finals: tuple
+    conflict: str
+
+    @property
+    def manifest(self):
+        return any(Path(name).name == "final_manifest.json" for name in self.paths)
+
+    @property
+    def invocation(self):
+        return any(Path(name).name == "invocation.json" for name in self.paths)
+
+
+def final_conflict(finals, events, hashes):
+    if len(finals) > 1:
+        return "Multiple possible native final directories."
+    if not events:
+        return ""
+    if not finals:
+        return "The journal records a final attempt without run-local files."
+    complete = [e for e in events if e.get("status") == "completed"]
+    if not complete:
+        if any(e.get("status") in ("failed", "degraded") for e in events) and any(
+            Path(name).name == "final_manifest.json" for name in hashes
+        ):
+            return "A failed final phase has a retained manifest."
+        return ""
+    if not set(FINAL_FILES).issubset(Path(name).name for name in hashes):
+        return "The journal reports a completed final without both run-local files."
+    outcomes = [e["outcome"] for e in complete if e.get("outcome")]
+    if outcomes:
+        path = finals[0] / "final_manifest.json"
+        try:
+            # Match the pinned verifier's limit before decoding an unverified file.
+            manifest = read(path) if path.stat().st_size <= 1024 * 1024 else None
+        except ValueError:
+            manifest = None
+        if not isinstance(manifest, dict):
+            return "The journal reports a final outcome with an unreadable manifest."
+        outcome = manifest.get("outcome")
+        if manifest.get("schema_version") == 1 and manifest.get("correct") is True:
+            outcome = "qualified"
+        if any(value != outcome for value in outcomes):
+            return "The final outcome differs between the journal and manifest."
+    return ""
+
+
+def inspect_run(run, partial):
+    """Share one run-local snapshot between campaign checks and both import modes."""
+    for name in ("task", "investigation", "downstream"):
         local_artifact(run / name, directory=True)
-    for name in (
-        "task/task.md",
-        "task/task_contract.json",
-        ".investigation_completion.json",
-        "investigation/best_program_manifest.json",
-        "investigation/attempts_history.jsonl",
-        ".downstream_selection.json",
-        "final_evaluation/final_manifest.json",
-        "final_evaluation/invocation.json",
-    ):
-        if local_artifact(run / name):
-            paths.append(run / name)
-    return paths
+    pipeline, final_events = pipeline_progress(run, partial)
+    finals = tuple(sorted(final_directories(run)))
+    files = [
+        run / name
+        for name in (
+            "task/task.md",
+            "task/task_contract.json",
+            ".investigation_completion.json",
+            "investigation/best_program_manifest.json",
+            "investigation/attempts_history.jsonl",
+            ".downstream_selection.json",
+        )
+    ]
+    files.extend(folder / name for folder in finals for name in FINAL_FILES)
+    hashes = {
+        str(p.relative_to(run)): digest_file(p) for p in files if local_artifact(p)
+    }
+    conflict = final_conflict(finals, final_events, hashes)
+    if conflict:
+        conflict += " Preserve the run and inspect paths.final_evaluation_dir and the native logs before reuse."
+    return pipeline, RunEvidence(hashes, finals, conflict)
 
 
-def envelope_hashes(run):
-    return {str(p.relative_to(run)): digest_file(p) for p in check_envelope(run)}
-
-
-def import_v3(run, verify):
+def import_v3(run, verify, *, evidence=None):
     """Index native evidence. Validation of sealed outcomes stays with agsci."""
-    hashes = envelope_hashes(run)
+    if evidence is None:
+        _, evidence = inspect_run(run, [])
+    if evidence.conflict and verify:
+        raise ValueError(evidence.conflict)
     investigation = run / "investigation"
     task = run / "task/task.md"
     if not task.is_file() or not task.stat().st_size:
@@ -669,7 +803,6 @@ def import_v3(run, verify):
         or receipt.get("manifest_sha256") != sha256(encode(best)).hexdigest()
     ):
         raise ValueError("Investigation receipt missing, incomplete or stale")
-    final = run / "final_evaluation/final_manifest.json"
     index = {
         "backend": "agsci",
         "run_id": run.name,
@@ -677,14 +810,22 @@ def import_v3(run, verify):
         "status": "imported",
         "scope": "Native index only. Recheck qualification and evidence with agsci before use.",
         "reported_search_outcome": receipt["outcome"],
-        "final_evaluation": "unverified" if final.is_file() else "unmeasured",
-        "paths": hashes,
+        "final_evaluation": "unverified" if evidence.manifest else "unmeasured",
+        "paths": evidence.paths,
     }
+    if evidence.conflict:
+        index.update(final_evaluation="conflict", final_conflict=evidence.conflict)
+    elif evidence.finals:
+        final = evidence.finals[0]
+        if final != run / "final_evaluation":
+            index["final_dir"] = str(final.relative_to(run))
+        if not evidence.manifest:
+            index["final_evaluation"] = "incomplete"
     if verify:
-        if not final.is_file():
+        if not evidence.manifest:
             raise ValueError("No final manifest to verify")
-        index.update(verify_final(run))
-        if envelope_hashes(run) != hashes:
+        index.update(native_check(run, final_dir=evidence.finals[0]))
+        if inspect_run(run, [])[1] != evidence:
             raise ValueError("Run evidence changed during verification")
         index["scope"] = (
             "Native manifest, task, frozen program and sealed results verified. Qualification follows the native contract."
@@ -710,8 +851,9 @@ def journal(path, partial):
             yield item
 
 
-def campaign_progress(run, partial):
-    """Keep latest-session phases and each worker's round history separate."""
+def pipeline_progress(run, partial):
+    """Keep final attempts across restarts, even when showing the latest session."""
+    final_events = []
     pipeline = {"sessions": 0, "status": "unknown", "phases": {}}
     for item in journal(run / "pipeline_events.jsonl", partial):
         event, fields = item.get("event"), item.get("fields", {})
@@ -731,6 +873,15 @@ def campaign_progress(run, partial):
                 "started" if event == "phase_start" else fields.get("status")
             )
 
+            if (
+                fields["phase_name"] == "final_evaluation"
+                and fields.get("status") != "skipped"
+            ):
+                final_events.append(fields)
+    return pipeline, final_events
+
+
+def campaign_workers(run, partial):
     investigation = run / "investigation"
     folders = [investigation]
     for worker in sorted(investigation.glob("worker_*")):
@@ -767,16 +918,15 @@ def campaign_progress(run, partial):
                 "attempts": dict(attempts),
             }
         )
-    return pipeline, workers
+    return workers
 
 
-def prior_finals(project, run):
+def prior_finals(project, run, current):
     """Warn on indexed prior exposure without exposing scores in the report."""
     folder = project / "training/imports"
     if not local_artifact(folder, directory=True):
         return []
-    contract = run / "task/task_contract.json"
-    digest = digest_file(contract) if contract.is_file() else None
+    digest = current.get("task/task_contract.json")
     prior = []
     for path in sorted(folder.glob("*.json")):
         local_artifact(path)
@@ -791,17 +941,13 @@ def prior_finals(project, run):
             not digest or paths.get("task/task_contract.json") != digest
         ):
             continue
-        for name in (
-            "final_evaluation/invocation.json",
-            "final_evaluation/final_manifest.json",
+        # Compare only to the current safe snapshot, never open paths from an index.
+        if index.get("final_conflict") or any(
+            Path(name).name in FINAL_FILES
+            and (not same_run or current.get(name) != value)
+            for name, value in paths.items()
         ):
-            if name in paths and (
-                not same_run
-                or not (run / name).is_file()
-                or digest_file(run / name) != paths[name]
-            ):
-                prior.append(path.name)
-                break
+            prior.append(path.name)
     return prior
 
 
@@ -815,9 +961,7 @@ def frozen_id(context, index):
         "task_tree_sha256": index["task_tree_sha256"],
         "program_tree_sha256": index["program_tree_sha256"],
         "paths": {
-            k: v
-            for k, v in index["paths"].items()
-            if not k.startswith("final_evaluation/")
+            k: v for k, v in index["paths"].items() if Path(k).name not in FINAL_FILES
         },
     }
     return sha256(encode(payload)).hexdigest()
@@ -833,20 +977,19 @@ def import_path(project, index):
 
 def campaign(project, run, check_native=False):
     """Read one exact run. A next action is advice, never an execution request."""
-    check_envelope(run)
     if not run.is_dir() or not any(
         (run / p).exists()
         for p in ("task", "investigation", "pipeline_events.jsonl", "final_evaluation")
     ):
         raise ValueError("Choose an exact native run directory")
     partial = []
-    pipeline, workers = campaign_progress(run, partial)
+    pipeline, evidence = inspect_run(run, partial)
+    workers = campaign_workers(run, partial)
     receipt = run / ".investigation_completion.json"
-    final = run / "final_evaluation"
-    manifest = (final / "final_manifest.json").is_file()
-    invocation = (final / "invocation.json").is_file()
-    occupied = final.is_dir() and any(final.iterdir())
-    prior = prior_finals(project, run)
+    manifest = evidence.manifest
+    invocation = evidence.invocation
+    occupied = bool(evidence.finals)
+    prior = prior_finals(project, run, evidence.paths)
     data = {
         "run_dir": str(run),
         "pipeline": pipeline,
@@ -861,18 +1004,22 @@ def campaign(project, run, check_native=False):
         if occupied
         else "unmeasured",
         "invocation_present": invocation,
+        "final_directories": [str(p.relative_to(run)) for p in evidence.finals],
     }
 
     def action(name, guidance):
         return dict(data, next_action=name, guidance=guidance)
 
+    if evidence.conflict:
+        data.update(final_evaluation="conflict", final_conflict=evidence.conflict)
+        return action("inspect_final", evidence.conflict)
     if occupied and not (manifest and invocation):
         return action(
             "inspect_final",
             "Preserve final artifacts. Check the job and logs. Never retry a retained invocation in this run.",
         )
     if receipt.is_file():
-        index = import_v3(run, verify=check_native and manifest)
+        index = import_v3(run, verify=check_native and manifest, evidence=evidence)
         data["reported_search_outcome"] = index["reported_search_outcome"]
         if manifest and check_native:
             for key in (
@@ -888,8 +1035,8 @@ def campaign(project, run, check_native=False):
                     "selection_kind"
                 ]
         elif check_native:
-            data.update(native_check(run, search=True))
-            if envelope_hashes(run) != index["paths"]:
+            data.update(native_check(run))
+            if inspect_run(run, [])[1] != evidence:
                 raise ValueError("Run evidence changed during selection checks")
         if data["selection"] == "frozen" and "task_tree_sha256" in data:
             context = project_context(project)
@@ -925,7 +1072,7 @@ def campaign(project, run, check_native=False):
             "Verify the existing artifacts with train import-v3 --verify-final. Keep the evaluator stopped.",
         )
     if check_native and not receipt.is_file() and workers:
-        data.update(native_check(run, search=True))
+        data.update(native_check(run))
     if partial or pipeline["status"] == "open":
         return action(
             "monitor",
@@ -1003,6 +1150,8 @@ def handle(args):
             print(
                 f"Search {data['reported_search_outcome'] or 'unconfirmed'} · selection {data['selection']} · final {data['final_evaluation']}"
             )
+            if data["final_directories"]:
+                print("Final directories · " + ", ".join(data["final_directories"]))
             if "frozen_id" in data:
                 print(f"Frozen ID · {data['frozen_id']}")
             if "fallback" in data:
@@ -1030,6 +1179,8 @@ def handle(args):
         print(
             json.dumps(result) if args.json else f"Indexed native evidence at {output}"
         )
+        if not args.json and result.get("final_conflict"):
+            print("Final conflict · " + result["final_conflict"])
         return
 
     study = read(folder / "study.json")
@@ -1039,6 +1190,7 @@ def handle(args):
     if (folder / "trainer.py").is_symlink():
         raise ValueError("Supply a local training/trainer.py")
     trainer = (folder / "trainer.py").read_bytes()
+    method = implementation_source(folder, study)
     if trainer == DEMO.read_bytes() and not study["synthetic"]:
         raise ValueError("Synthetic trainer requires synthetic=true")
     study_id = sha256(encode(study) + trainer).hexdigest()[:16]
@@ -1058,6 +1210,7 @@ def handle(args):
             print(json.dumps(plan))
         else:
             print(f"{study_id} · {len(trials)} trials · horizons {study['horizons']}")
+            print("Candidate · " + study["variants"]["candidate"])
             print("Planned · " + window_summary(study, preview))
             for t in trials:
                 print(
@@ -1077,10 +1230,14 @@ def handle(args):
     if not root.exists():
         root.mkdir(parents=True)
         save(root / "study.json", study)
+        if method is not None:
+            with (root / "candidate.py").open("xb") as f:
+                f.write(method)
         with (root / "trainer.py").open("xb") as f:
             f.write(trainer)
     if (
         (root / "trainer.py").is_symlink()
+        or implementation_source(root, study) != method
         or read(root / "study.json") != study
         or (root / "trainer.py").read_bytes() != trainer
     ):

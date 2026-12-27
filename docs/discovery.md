@@ -44,6 +44,19 @@ Forge matches the same question, workflow, scope, premise and earlier prediction
 
 Use `--reason undertrained`, `implementation` or `inconclusive` when appropriate. Changed sources, synthetic reports, incomplete studies, unknown training provenance and reversals across horizons cannot trigger the cue. Local validation applies only to its recorded horizon. A plain text file is an investigator's attestation. Forge cannot infer from prose whether the controls were sound or two observations were statistically independent. See [evidence handoffs](evidence.md).
 
+## Directions after new evidence
+
+Use `python3 forge.py step PROJECT decision --json` or the active `directions` step. The optional `next_questions` field links each suggestion to its lesson IDs, scope and candidate. With `--candidate NAME` the view only considers that branch. Follow one consequential question, or conclude the current line of inquiry if the evidence warrants it.
+
+| Direction | An example of when to consider it |
+| --- | --- |
+| `deepen` | An early result misses the predicted learning window. Determine when the competing explanations first diverge. |
+| `broaden` | A revision changes a prediction. Vary one condition or transfer the relation to another domain and identify where it breaks. |
+| `pivot` | Two distinct fixes missed the same prediction under comparable conditions. Look for a cause that does not require the shared premise. |
+| `reconcile` | Claims conflict, an audit limits the finding or paired effects disagree across seeds. Resolve the comparison before generalizing. |
+
+These are local proposals, scoped to the sources behind them. A researcher can retain the previous question. The command changes no plan or record. For an agreed change, give an independent author the revised problem through [Spark](spark.md) and select a current lesson if relevant. To compare author decisions before and after the same observation, use the [six-workflow study](comparison.md).
+
 ## Independent drafts
 
 Suppose one answer doubles the input, a second adds it to itself and a third squares it. Under ordinary arithmetic, the first two predict the same result. An input of 3 separates both from the third. A reviewer can group the two equivalent answers and still prefer the one with a clearer test.
@@ -128,7 +141,7 @@ python3 forge.py arena prepare "$p" paired-review --mode paired --stage proposal
 python3 forge.py arena compare "$p" paired-review
 ```
 
-The Spark packet supplies the fixed problem and shared evidence. Forge checks the fingerprint, source files and historical cutoff. Passing `spark/ROUND/ANGLE/brief.md` uses the same shared packet and keeps author instructions private. For v3.5 briefs Forge keeps the fixed problem and explicitly supplied evidence. Without Spark, the assignment contains `question.md` and the selected local sources. Inspect all text for identifiers and hindsight.
+The Spark packet supplies the fixed problem and shared evidence. Forge checks the fingerprint, source files and historical cutoff. Passing `spark/ROUND/ANGLE/brief.md` uses the same shared packet and keeps author instructions private. For v3.5 briefs Forge keeps the fixed problem and explicitly supplied evidence. Without Spark, the assignment contains `question.md` and the selected local sources. For historical replay, set an explicit cutoff on Spark. Forge rejects later dates it recognizes in the shared material and flags undated inputs. The checks rely on the available text and metadata. Inspect undated sources, identifiers, narrative hints and possible hindsight yourself.
 
 Give only `review.md` and the blank `assessment.json` from `arena/paired-review/` to a fresh reviewer. Keep the key, project and logs private. Preserve the packet hash and fill out the assessment before revealing either origin.
 
@@ -141,7 +154,7 @@ python3 forge.py arena reveal "$p" paired-review --assessment assessment.json
 python3 forge.py arena report "$p/arena/paired-review" ../second-study/arena/paired-review
 ```
 
-The private JSON report rechecks the original files and judgments. Within each combination of shared conditions, stage and arm names, supply each problem once. The report retains incomplete pairs, unreviewed submissions and deviations. Only `counted_pairs` contribute to the per-criterion counts and mechanism group counts. The latter measure agreement within pairs. They cannot establish how many globally novel mechanisms were discovered.
+The private JSON report rechecks the original files and judgments. Within each combination of shared conditions, stage and arm names, supply each problem once. The report retains incomplete pairs, unreviewed submissions and deviations. Only `counted_pairs` contribute to the per-criterion counts and mechanism group counts. When the judge cannot tell whether the mechanisms differ, the report lists originality votes separately under `unresolved_originality`. Mechanism counts describe agreement within pairs. They cannot establish how many globally novel mechanisms were discovered.
 
 Forge checks quote membership and file consistency. Investigators must verify that the traces describe the submitted outputs, conditions were matched and the reviewer was independent. Different retrieval coverage can make the comparison about the whole workflow. Test actual utility separately through novelty review, adequately trained controls and held-out evaluation. These commands do not generate proposals, run native evaluation or establish scientific gains.
 

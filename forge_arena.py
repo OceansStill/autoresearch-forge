@@ -105,13 +105,33 @@ def _prepare(root, folder, args):
         raise ValueError("--conditions requires --mode paired")
     conditions = None
     question_hash = src.files["question.md"]
+    sources = list(args.source)
     if args.mode in ("external", "paired"):
         material, question_hash, cutoff = paired.shared_task(src, args.source)
         if args.mode == "paired":
+            if cutoff is None:
+                sources.append("question.md")
             conditions = paired.conditions(src, args.conditions, NAME, cutoff)
+            paired.check_material(src, conditions, sources, shared=True)
+            if conditions.get("protocol") == "evidence-update":
+                if not args.source:
+                    raise ValueError("An evidence update needs a new observation")
+                preceding, marker, update = material.rpartition(
+                    "\n\n## Supplied evidence\n"
+                )
+                if not marker:
+                    raise ValueError(
+                        "Provide the new observation as the last standalone source"
+                    )
+                material = preceding + "\n\n## New observation\n" + update
             cutoff = conditions["as_of"]
         if cutoff:
-            material += f"\n\nEvidence through {cutoff}."
+            label = (
+                "Comparison date"
+                if conditions and conditions["kind"] == "prospective"
+                else "Evidence through"
+            )
+            material += f"\n\n{label} {cutoff}."
     else:
         material = (root / "question.md").read_text(encoding="utf-8")
         for name in args.source:
@@ -150,6 +170,7 @@ def _prepare(root, folder, args):
                 mode=args.mode,
                 stage=args.stage,
                 inputs=src.files,
+                sources=sources,
                 packets=packets.files,
                 order=order,
                 task=task,
@@ -188,6 +209,8 @@ def _compare(folder, meta):
     order = list(drafts)
     SystemRandom().shuffle(order)
     rubric = paired.RUBRIC if is_pair else f"{REVIEW_FOCUS[meta['mode']]}\n{RUBRIC}"
+    if is_pair and "revision" in paired.axes(meta["conditions"]):
+        rubric += "\n- revision · " + paired.axes(meta["conditions"])["revision"]
     text = f"{rubric}\n\n## Shared assignment\n\n{meta['task']}\n"
     if distinct < len(labels):
         text += "\nSome texts match exactly. Check mechanism convergence separately.\n"
@@ -209,7 +232,10 @@ def _compare(folder, meta):
         ),
     )
     if is_pair:
-        _put(folder / "assessment.json", paired.template(answers.files["review.md"]))
+        _put(
+            folder / "assessment.json",
+            paired.template(answers.files["review.md"], meta["conditions"]),
+        )
     files = "review.md and assessment.json" if is_pair else "review.md"
     print(f"Give the reviewer only {files} in a new context. Keep key.json private.")
 
@@ -222,6 +248,7 @@ def _check(folder, files):
                 raise ValueError("A previously absent source appeared")
         else:
             src.add(name, expected)
+    return src
 
 
 def _mechanisms(value, labels=LABELS):
@@ -236,13 +263,15 @@ def _mechanisms(value, labels=LABELS):
 def _load(folder):
     meta = _read(_inside(folder, "round.json"))
     root = folder.parent.parent
-    _check(root, meta["inputs"])
+    src = _check(root, meta["inputs"])
     _check(folder, meta["packets"])
     if meta["mode"] == "paired":
         name = meta["conditions"]
         if name not in meta["inputs"]:
             raise ValueError("Missing paired run conditions")
+        meta["conditions_file"] = name
         meta["conditions"] = _read(_inside(root, name))
+        meta["question_sha256"], meta["evidence"] = paired.evidence(src, meta)
     return meta
 
 
@@ -256,7 +285,7 @@ def _verdict(folder, meta, assessment, choice=None, reason=None, mechanisms=None
     if meta["mode"] == "paired":
         if any(value is not None for value in (choice, reason, mechanisms)):
             raise ValueError("Use only --assessment for paired review")
-        record = paired.assess(folder, key, assessment)
+        record = paired.assess(folder, key, assessment, meta["conditions"])
         form = record["review"]
         value = form["mechanisms"]
         groups = _mechanisms(None if value == "unknown" else value, "AB")
@@ -294,6 +323,7 @@ def _row(path):
     row = dict(
         round=str(folder),
         question_sha256=meta["question_sha256"],
+        evidence=meta["evidence"],
         stage=meta["stage"],
         conditions=meta["conditions"],
         status="incomplete" if len(meta["order"]) < 2 else "awaiting_review",

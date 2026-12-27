@@ -32,6 +32,7 @@ V31_GUIDE = "3dde4bc6cfa864282f128b8b3a33b62743d6c01a5ff2026da8cdd189e25e737b"
 V33_GUIDE = "f6ae592710a478bd22b5fd0702f36175b1020bd83c9434c07312606919c6b56b"
 V34_GUIDE = "897ffa12170fe382c551ee93b7c9a4d5a76b94ec9ee6c14130bcb9ad975cba1f"
 V35_GUIDE = "56ecb723a4b8d61717489a7e5b17100629c8da2389fd7fb9a9c749393da84813"
+V36_GUIDE = "267a3f0a9e65c0b27cb91359b1fc4b757e090ae11567a6c77dbfc3a72b19d1a8"
 
 
 def dump(data):
@@ -96,7 +97,10 @@ def show_step(project, plan, name, as_json, candidate=None, atlas_ids=None):
     step = next((s for s in plan["steps"] if s["stage"] == name), None)
     if not step:
         raise ValueError(f"No {name} step in this project plan")
-    context = forge_evidence.step_context(project, name, candidate)
+    questions = []
+    context = forge_evidence.step_context(
+        project, name, candidate, next_questions=questions
+    )
     if candidate is not None:
         step = forge_evidence.candidate_step(project, step, candidate)
     atlas = None
@@ -126,6 +130,8 @@ def show_step(project, plan, name, as_json, candidate=None, atlas_ids=None):
         record = dict(step)
         if context:
             record["evidence_context"] = context
+        if questions:
+            record["next_questions"] = questions
         if atlas:
             record["atlas"] = atlas
         if stale:
@@ -140,6 +146,11 @@ def show_step(project, plan, name, as_json, candidate=None, atlas_ids=None):
         print("Changed scope · recheck before reuse · " + ", ".join(stale))
     if context:
         print(context)
+    for item in questions:
+        print(
+            f"Consider {item['direction']} · {', '.join(item['lessons'])} · {item['scope']}"
+        )
+        print(item["question"])
     if atlas:
         if "contrasts" in atlas:
             print(forge_discovery.format_contrast(atlas))
@@ -246,6 +257,7 @@ def replan(project, plan, previous, marketplace):
             V33_GUIDE: "AGENTS.v3.2-3.3.md",
             V34_GUIDE: "AGENTS.v3.4.md",
             V35_GUIDE: "AGENTS.v3.5.md",
+            V36_GUIDE: "AGENTS.v3.6.md",
         }
         if stock in backups:
             add_role(project, marketplace)

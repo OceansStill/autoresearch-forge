@@ -37,19 +37,30 @@ def check_search(run):
     return dict(result, selection="frozen", program_tree_sha256=_tree_digest(program))
 
 
-def main(run):
+def main(run, final_dir=None):
     # forge_training has checked the pinned checkout and set it as cwd.
     sys.path.insert(0, str(Path.cwd()))
-    if sys.argv[2:] == ["--check-search"]:
+    if final_dir is None:
         print(json.dumps(check_search(run), allow_nan=False))
         return
-    from src.pipeline.config import completed_investigation_outcome
+    from src.pipeline.config import PipelineConfig, completed_investigation_outcome
+    from src.pipeline.paths import derive_paths
     from src.final_evaluation.runner import (
         resolve_frozen_incumbent,
         verify_final_manifest,
     )
 
-    investigation = run / "investigation"
+    if (
+        not final_dir.is_relative_to(run)
+        or final_dir == run
+        or final_dir.resolve(strict=True) != final_dir
+    ):
+        raise ValueError("Expected a run-local final directory without links")
+    cfg = PipelineConfig()
+    cfg.paths.run_dir = str(run)
+    cfg.paths.final_evaluation_dir = str(final_dir)
+    paths = derive_paths(cfg)
+    investigation = paths.investigation_workspace_dir
     outcome = completed_investigation_outcome(investigation)
     if outcome is None:
         raise ValueError("Native completion receipt did not validate")
@@ -60,7 +71,7 @@ def main(run):
         raise ValueError("No frozen fallback for a search without a winner")
     program, _ = resolve_frozen_incumbent(investigation)
     result = verify_final_manifest(
-        run / "final_evaluation", task_dir=run / "task", program_dir=program
+        paths.final_dir, task_dir=paths.task_dir, program_dir=program
     )
     print(
         json.dumps(
@@ -79,4 +90,12 @@ def main(run):
 
 
 if __name__ == "__main__":
-    main(Path(sys.argv[1]))
+    import argparse
+
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("run", type=Path)
+    checks = parser.add_mutually_exclusive_group(required=True)
+    checks.add_argument("--check-search", action="store_true")
+    checks.add_argument("--final-dir", type=Path)
+    args = parser.parse_args()
+    main(args.run, args.final_dir)

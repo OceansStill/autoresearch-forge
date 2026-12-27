@@ -37,7 +37,42 @@ For a fixture, pass `--synthetic`. Use `--device cuda` on an appropriate worker.
 
 - Architecture studies hold the projection shapes fixed and compare additive GELU, additive SiLU and multiplicative SiLU. Compare the candidate with the SiLU control to isolate the operation.
 - For an optimizer study, use a fresh `optimizer` project. Compare SGD, SGD rescaled to the norm of an Adam update computed along its own trajectory, and Adam. The reference calculation uses extra work even for SGD. Use a separate efficiency benchmark for optimizer cost.
-- Work counts forward linear-layer multiply-accumulates during training. This proxy excludes attention products, nonlinearities, optimizer work, backward passes and validation. Use a suitable measured budget for comparisons that change those costs. The starter illustrates the interface. Adapt the trainer and update the revision before testing your own mechanism.
+- Work counts forward linear-layer multiply-accumulates during training. This proxy excludes attention products, nonlinearities, optimizer work, backward passes and validation. Use a suitable measured budget for comparisons that change those costs. The starter illustrates the interface. For custom studies, use the operation interface below or adapt the trainer and update its revision.
+
+## Try a custom operation
+
+A candidate card records an idea. Use `--implementation` to supply the actual operation in a single trusted Python file inside a fresh project. Without it the starter still uses its built-in comparison. Use the full trainer interface below for new parameters, extra losses or a different compute model.
+
+For an architecture, define `combine(a, b)` to return the same shape as the two feed-forward projections `[batch, time, 2 * width]`. Keep the computation causal. A minimal example in `method.py` is
+
+```python
+def combine(a, b):
+    return a.sigmoid() * b
+```
+
+For an optimizer project, define `make_optimizer(params, lr)` instead. Return an optimizer supporting `zero_grad(set_to_none=True)`, `step()` and `state_dict()`. Its matched control takes the original SGD direction and rescales it to the norm of the proposed update along the control's own trajectory.
+
+```python
+import torch
+
+def make_optimizer(params, lr):
+    return torch.optim.SGD(params, lr=lr, momentum=0.9)
+```
+
+Use one file per project. The following setup assumes existing data files and a card named `retain`. Omit `--candidate retain` if exploring unregistered code. Add `--synthetic` for fixture data.
+
+```bash
+python3 training/causal_lm.py "$project" --train data/train.bin \
+  --validation data/validation.bin --holdout data/holdout.bin \
+  --candidate retain --implementation method.py --learning-window 500 1000
+python3 forge.py train plan "$project" --json
+# Execute only reviewed code, with a local PyTorch environment.
+python3 training/probe.py "$project"
+```
+
+Setup reads the source without executing it. The study copies it to `training/candidate.py`. The snapshot, trial requests, receipts and report carry its SHA-256 digest. Changing the original file does not change the study. Configure a fresh study for a revision. Pin any imported dependencies separately. Probe and run execute the supplied Python with the invoking user's permissions. Use only trusted code. The harness does not give the operation holdout data or sandbox it.
+
+The probe uses fixed CPU tensors only. For architectures it reports a difference from the additive SiLU control, gradient paths and whether changing the last position altered earlier outputs. For optimizers it compares two updates with SGD rescaled to each step norm. A nonzero difference shows a separating example. A zero difference on these inputs leaves other inputs open. Neither outcome proves broad causality, novelty or training quality.
 
 ## Connect a trainer
 
@@ -138,6 +173,10 @@ python3 forge.py train campaign PROJECT RUN_DIR --check-native --json
 
 Both commands are read-only. The first reads local journals and checks the completion receipt against the best-program manifest. It reports the most recent pipeline session, each worker and round separately, attempt counts, failure streaks and the reported best search score when available. The second uses the clean pinned runtime to check an available checkpoint, resolve a completed search or verify existing final artifacts. Neither command starts a job, queries Slurm, runs an evaluator, writes an import or prints final metrics.
 
+For example, if v3 wrote `RUN_DIR/sealed_final/`, both commands show `sealed_final` in `final_directories`. The importer records the actual relative paths and passes that directory to the pinned v3 verifier. The pre-evaluation `frozen_id` stays the same when the final outputs appear.
+
+The pinned pipeline journal omits `paths.final_evaluation_dir`. Forge checks for a unique run-local directory containing `invocation.json` or `final_manifest.json`. It skips linked directories, task and investigation trees, other native stage outputs and nested campaigns. An external output without a journal entry can go undetected. Check the original launch settings before concluding that a holdout is unused.
+
 | Observation | Next decision |
 | --- | --- |
 | Open session or unfinished last journal line | Check the job and logs. An open session alone cannot establish that a worker is alive. |
@@ -145,6 +184,7 @@ Both commands are read-only. The first reads local journals and checks the compl
 | `completed_no_winner` | A fallback preview leaves the selection unfrozen. Only the authorized native pipeline can freeze it. Even a verified baseline fallback retains the original search outcome. |
 | Frozen inputs and `review_final` | Review ablations, the promotion rule, independent data and container isolation. Save the displayed `frozen_id` before the authorized native final evaluation. |
 | Retained invocation without a final manifest | Preserve the directory. Check the job and evaluator state. The once-only invocation prevents a same-run retry. |
+| `conflict` and `inspect_final` | Multiple locations, missing files after a recorded final, or conflicting outcomes require inspection. Review the original `paths.final_evaluation_dir` and native logs across sessions. A plain import keeps the warning for later rounds. Verified import stops until the discrepancy is resolved. |
 | `review_reuse` | Inspect `prior_final_indexes` for a removed or changed final in the same run or a prior invocation or final under the identical task contract in another run. Review holdout exposure before any further selection. |
 
 The reuse warning covers only existing project imports and exact file hashes. A changed contract can still reuse data. Keep a separate record of holdout access and use independent data for a new confirmation after tuning on any final result.
@@ -167,6 +207,6 @@ python3 forge.py train import-v3 PROJECT RUN_DIR
 python3 forge.py train import-v3 PROJECT RUN_DIR --verify-final
 ```
 
-The first command indexes the run-local task, investigation receipt and matching best-program manifest. It records available attempt history, fallback selection and final manifest under `training/imports/`. A missing final stays unmeasured. An indexed final stays unverified. A fallback selection after a search without a winner retains the original search outcome.
+The first command indexes the run-local task, investigation receipt and matching best-program manifest. It records available attempt history, fallback selection, invocation and final manifest under `training/imports/`. A run with no sign of final evaluation stays unmeasured. A retained invocation alone counts as incomplete. An indexed manifest stays unverified. A fallback selection after a search without a winner retains the original search outcome.
 
 The second command requires a clean, pinned native runtime and an existing sealed result. It calls the upstream completion, frozen-program and final-manifest verifiers, checking the task, evaluator, program and results. It records the native qualification outcome and reported final metrics only on successful verification. It does not launch or re-run the evaluator. Native qualification applies only to the declared task. Review the scientific claim separately.

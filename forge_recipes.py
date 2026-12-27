@@ -13,7 +13,7 @@ def discovery(goal, technique="creative-thinking-for-research"):
     return step(
         goal
         + " Compare a cross-field explanation with a rival. Check the project Wiki and, for LLMs, Atlas leads. "
-        "Fix a consequential question and a distinguishing observation before proposing solutions. "
+        "Name the result that neither account explains. Fix a consequential question and a distinguishing observation before proposing solutions. "
         "For ideation alone stop at unverified leads.",
         f"orchestra-ai-research:{technique}",
         "evoskills:research-ideation",
@@ -26,6 +26,7 @@ def mechanism_proposal(goal):
         + " For original methods use spark prepare with the fixed scientific problem. "
         "Run Idea Spark independently per premise, then derive where predictions differ. "
         "Trace each new object, producer, consumer, removal and simplest rival. "
+        "Give an input or regime where their operations differ, even if neither improves a metric yet. "
         "Link native evidence and search gaps. Preserve FAILED VALIDATION or do_not_generate outcomes.",
         "researchstudio-idea:idea-spark",
         "aris:formula-derivation",
@@ -499,8 +500,38 @@ def scope_discovery(recipe, question, workflow):
         )
 
 
+# A completed activity supplies context. Only drop a whole past-tense clause
+# from routing, so "design an intervention to test a new block" stays active.
+_FINISHED = re.compile(
+    r"已经?(?:完成|做完|做过|跑完|结束)|(?:完成|做完|跑完|结束)了|"
+    r"\b(?:we|i|our team) (?:have |had )?(?:already )?(?:finished|completed|ran)\b|"
+    r"\b(?:is|was|are|were|has been|have been) (?:already )?(?:complete|completed|done|finished)\b"
+)
+_REQUEST = re.compile(
+    r"请|现在|下一步|还没|尚未|是否|了吗|之后再|后再|希望|接着|需要|"
+    r"\b(?:please|now|next|then|after|once|if|whether|not|when|would|can)\b"
+)
+
+
+def _current_task(text):
+    clauses = re.split(r"([,.;:!?。；])", text)
+    for i in range(0, len(clauses), 2):
+        part = clauses[i]
+        if _FINISHED.search(part) and not (
+            _REQUEST.search(part) or _NEGATION.search(part)
+        ):
+            clauses[i] = " "
+    rest = "".join(clauses)
+    # Preserve single-statement prompts and the original question on disk.
+    return rest if re.search(r"\w", rest) else text
+
+
+def _normalized(question):
+    return re.sub(r"[\s_-]+", " ", unicodedata.normalize("NFKC", question).casefold())
+
+
 def _active_text(question):
-    text = re.sub(r"[\s_-]+", " ", unicodedata.normalize("NFKC", question).casefold())
+    text = _current_task(_normalized(question))
     text = re.sub(r"(?:不仅|不只|不光|不单)是?|\bnot only\b", " ", text)
     text = re.sub(r"(?:只|仅)(?:想要?|需要|希望|打算)", "仅", text)
     text = re.sub(r"\b(only|just) (?:need|want)(?: to)? ", r"\1 ", text)
@@ -544,7 +575,9 @@ def plan_request(question: str) -> Request:
     text, active = _active_text(question)
     candidates = _candidates(active)
     workflow = next(iter(candidates), "general")
-    background = []
+    full = _normalized(question)
+    past = _candidates(_NEGATION.sub(" ", full)) if _FINISHED.search(full) else {}
+    background = [name for name in past if name not in candidates]
     if workflow in _BACKGROUND and len(_BACKGROUND.keys() & candidates.keys()) > 1:
         focus = active
         for pattern in _BACKGROUND.values():
@@ -553,7 +586,7 @@ def plan_request(question: str) -> Request:
             targets = [name for name in _candidates(focus) if name in _BACKGROUND]
             if targets:
                 workflow = targets[0]
-                background = [
+                background += [
                     k for k in candidates if k in _BACKGROUND and k not in targets
                 ]
 

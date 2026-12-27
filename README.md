@@ -1,12 +1,12 @@
 # ![AutoResearch Forge](docs/assets/forge-banner.webp)
 
-**v3.6.0 · Choose skills for a research question and combine them across plugins in the same step.**
+**v3.7.0 · Choose skills for a research question and combine them across plugins in the same step.**
 
 [中文说明](README.zh-CN.md) · [Idea Spark](#idea-spark) · [Forge Atlas](#forge-atlas) · [Workflow design sources](#workflow-design-sources) · [Research workflow](#research-workflow) · [Install](#build-and-install) · [Try a project](#try-a-project) · [Changes](CHANGELOG.md) · [Cite Forge](CITATION.cff) · [BibTeX](references.bib) · [Credits](NOTICE.md) · [Licensing](LICENSE.md)
 
 Suppose an optimizer wins early in training and falls behind later. What would distinguish a better update rule from a learning rate that simply suits the first few steps? Forge gives Codex tools to develop competing explanations, check related work, design a matched test and remember what the result actually showed.
 
-**New in v3.6**　[Turn observations into a testable question](docs/spark.md#change-direction-with-evidence) and carry a scoped lesson into independent drafts. [Compare two unsigned outputs](docs/discovery.md#paired-review-across-problems) across problems, [bind studies to candidates](docs/evidence.md) and [inspect native search and final evaluation](docs/training.md#keep-a-native-agentic-scientist-campaign-together). Existing projects can keep their plans.
+**New in v3.7**　An early miss might call for more training. Repeated misses under comparable conditions might warrant a new premise. Forge links [follow-up questions to the evidence](docs/discovery.md#directions-after-new-evidence), supports [small tensor checks for custom operations](docs/training.md#try-a-custom-operation) and prepares [blind comparisons of how six workflows respond to a new observation](docs/comparison.md).
 
 ## Skill sources
 
@@ -46,7 +46,7 @@ flowchart TD
     M -.-> B["Optional blind Arena review<br/>Operations, predictions and controls"]
     B -.-> N
     M --> N["Novelty review and study design"]
-    N -->|Authorized| T["Matched candidate training<br/>Check the learning window"]
+    N -->|Authorized| T["Probe the operation and match training<br/>Check the learning window"]
     N -->|Authorized| C["Native Scientist v3 search<br/>Freeze and evaluate in isolation"]
     T --> R["ARIS review and synthesis<br/>Separate integrity, acceptance and claims"]
     C --> R
@@ -54,10 +54,13 @@ flowchart TD
     W -.->|Insufficient training| N
     W -.->|Repeated comparable misses| D
     W -.->|New evidence separates rivals| H
+    W -.->|Conflicting evidence| R
     classDef default fill:#E5F2FF,stroke:#339CFF,color:#155892,stroke-width:1px,rx:14px,ry:14px,font-size:13px
 ```
 
-“Train a new architecture with AdamW” selects the architecture template. “Only derive a new optimizer, no hyperparameter search” selects just the derivation. `forge.py plan` uses English and Chinese rules to identify the research object, background tools, negation and scope. It shows matched terms, alternatives and inferred stopping points. Use `--workflow` to choose a [template](forge_recipes.py) and `--through` for an explicit endpoint. **Planning never starts a model, training run or review.**
+“Causal analysis is complete. Please design a new architecture.” selects the architecture template. “Only derive a new optimizer, no hyperparameter search” selects just the derivation. `forge.py plan` uses English and Chinese rules to identify the research object, background tools, negation and scope. It shows matched terms, alternatives and inferred stopping points. Use `--workflow` to choose a [template](forge_recipes.py) and `--through` for an explicit endpoint. **Planning never starts a model, training run or review.**
+
+Run `python3 forge.py step PROJECT decision --json` to see suggested `next_questions` with their candidates, conditions and supporting records. The researcher decides which questions to pursue.
 
 | Workflow | How the skills work together |
 | --- | --- |
@@ -307,7 +310,7 @@ python3 forge.py doctor ../architecture-study --stage design
 - Native skills belong to an authorized application session or campaign phase. The entrypoint identifies the host. Forge never launches a campaign to access an internal skill or synchronizes private histories. If the optional runtime is missing, follow the setup below or use `--use evidence=aris:research-lit` in this example.
 - Start `codex` in `../architecture-study` and try “Follow forge-plan.json for design only. Match training budgets and propose an ablation that distinguishes mechanisms. Stop before training.” The project ignores all files in Git by default. Review the actual contents before sharing.
 
-**Migrating an existing project.** `status` reads v2, v3.0, v3.1, v3.2, v3.3, v3.4 and v3.5 projects. `replan PROJECT --workflow auto` adopts current defaults and backs up the original stock guide. Review local skill selections first. Custom v3 guides remain in place. Projects with a custom guide and no plan require a manual merge. New projects include the read-only ARIS fanout role.
+**Migrating an existing project.** `status` reads v2, v3.0, v3.1, v3.2, v3.3, v3.4, v3.5 and v3.6 projects. `replan PROJECT --workflow auto` adopts current defaults and backs up the original stock guide. Review local skill selections first. Custom v3 guides remain in place. Projects with a custom guide and no plan require a manual merge. New projects include the read-only ARIS fanout role.
 
 ## Runtime setup
 

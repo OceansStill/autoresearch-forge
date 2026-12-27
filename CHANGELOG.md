@@ -1,5 +1,13 @@
 # AutoResearch Forge changes
 
+## 3.7.0
+
+- Preserve the requested architecture or optimizer when a completed diagnosis is background. Use [scoped follow-up questions](docs/discovery.md#directions-after-new-evidence) to investigate conflicts, learning windows, transfers and alternative premises.
+- Bind [selected readings and revisions](docs/spark.md) to the native query through a local packet. Recheck generation inputs. Separate unresolved originality votes and reject duplicate questions across entry points. Prepare [six-workflow comparisons](docs/comparison.md) with a common new observation.
+- Keep [audits, source restrictions and corrections](docs/evidence.md) with later lessons. Preserve old records and show changes when exporting again.
+- Attach [custom operations](docs/training.md#try-a-custom-operation) to byte-model studies, probe their behavior and check implementation hashes. Inspect nondefault run-local v3 final directories and flag ambiguous evidence.
+- No upstream or skill count changes. Read older v3 plans, preserve custom guides and back up the stock 3.6 guide on explicit replanning. The tests measure software behavior. Scientific outcomes remain unevaluated.
+
 ## 3.6.0
 
 - [Compare selected Atlas observations](docs/spark.md#change-direction-with-evidence) during discovery and independent design. Carry one scoped lesson into the next round and keep a separate common packet for reviewers.

@@ -30,7 +30,7 @@ The overview keeps both operations, assumptions and predictions visible. Use dis
 
 Use `--candidate retain` on `evidence spark` or `evidence review` to link a native record. With `step --candidate retain`, follow the printed paths in `handoffs/candidates/retain/` from proposal through decision. The question, early discovery notes, Atlas readings and Wiki remain shared. After a replan, both `step` and `doctor` check the selected branch for inherited notes. Revising one branch leaves other branches' warnings in place.
 
-With no name, steps show the latest Spark and review for each candidate and up to three current lessons per candidate. A warning identifies a changed latest lesson. Earlier unlabelled Spark runs remain visible by run directory. Use `evidence list` to inspect every version.
+With no name, steps show the latest Spark and review for each candidate and up to three recent current lessons per candidate. Active corrections, replacements and contradictions remain visible even after newer notes arrive. A warning identifies a changed latest lesson. Earlier unlabelled Spark runs remain visible by run directory. Use `evidence list` to inspect every version.
 
 ### Attribute a training comparison
 
@@ -78,6 +78,8 @@ By default Forge reads the ARIS research contract from the path above or `docs/r
 
 For example, `integrity=pass · acceptance=provisional · claims=C1 supported, C2 unsupported` leaves C2 unsupported. The decision summary and the `aris:result-to-claim` check in `doctor` include these fields, the family comparison and paths to the contract and audit. With other checks clear, `doctor` reports `check-claims` until acceptance is recorded as `accepted` and each listed claim has an ID and a `supported` impact. Check the original contract for omitted claims.
 
+When a lesson cites `EXPERIMENT_AUDIT.json`, an ARIS review receipt or an input bound to a registered review, the Spark brief, shared material and local export carry the integrity status, acceptance, claim IDs and impacts, family comparison and input binding. A later review of the same files can add warnings to an existing lesson. Forge labels unresolved reviews `audit_limited` and excludes these lessons from repeated-failure counts. Raw claim text and review notes stay local. Review the original audit before using the revision.
+
 ## Change a prediction or control
 
 Use one `--source` per measured comparison. The example below is a hypothetical study. Replace both paths, scope and conclusions with your actual records. The paths may also point to local [training reports](training.md) under `training/runs/STUDY_ID/report.json` or a local v3 index in `training/imports/`.
@@ -93,7 +95,7 @@ python3 forge.py evidence list "$project"
 python3 forge.py step "$project" directions
 ```
 
-For Forge training, pass the study report or a versioned `report-*.json` in the same directory. A single trial receipt, request or log cannot establish a comparison. Even a complete study retains `validation_only` and `final_evaluation=unmeasured`. When a candidate's difference against a given reference changes sign within the same tuning setting, `horizon_sensitive` identifies that comparison for review. A sign change alone says nothing about significance. The bridge keeps comparisons from different studies separate.
+For Forge training, pass the study report or a versioned `report-*.json` in the same directory. A single trial receipt, request or log cannot establish a comparison. If the study binds a custom implementation, its hash must agree across the report, finished receipts and any local study snapshot. Even a complete study retains `validation_only` and `final_evaluation=unmeasured`. When a candidate's difference against a given reference changes sign within the same tuning setting, `horizon_sensitive` identifies that comparison for review. A sign change alone says nothing about significance. The bridge keeps comparisons from different studies separate.
 
 An imported v3 index retains its native evaluation status, including `unverified` and `not_qualified`. The lesson records the imported snapshot. It does not revalidate the native run or establish the origin of the data. Recheck qualification with the native validator before drawing conclusions. Forge checks any attached project context against the current question and workflow.
 
@@ -104,6 +106,8 @@ Use `--reason undertrained`, `implementation` or `inconclusive` to retain uncert
 Forge records a source type for each input. A plain note is a `researcher_note`. A minimal hand-written study summary without training details is a `researcher_summary`. A `study_report` records what the trainer reported. A `native_index` becomes `rechecked_native` only for a final rechecked as described below. File hashes detect edits. The researcher remains responsible for verifying how observations were obtained.
 
 Use `evidence learn --synthetic` for demonstrations, especially when their format is ambiguous. Forge also recognizes JSON `"synthetic": true`, Markdown front matter such as `synthetic: true`, and explicit fixture labels such as a heading `# Synthetic fixture`. A marked source keeps the entire lesson local, including when mixed with real observations. Forge checks older lessons against their original files in memory and preserves their ledger IDs. Automatic detection cannot identify every unmarked simulation.
+
+For Arena, a single fixture group in a report makes the whole report synthetic. Forge checks paired verdicts and other round files against the original conditions. A detached paired verdict with unknown provenance stays local. To cite a prior lesson, pass `--source research-wiki/forge/LESSON_ID.json`. The new record carries its parent's scope, limits, audit summaries and underlying file hashes. A `derived` record cannot supply another independent failure. Editing the original measurement invalidates all dependent lessons.
 
 ## When two changes miss a prediction
 
@@ -123,6 +127,28 @@ python3 forge.py evidence learn "$project" --source "$index" \
 
 Use a rationale supported by the actual comparison. This opt-in path calls the pinned v3 verifier on the existing result and compares the entire refreshed index with the supplied one. It does not launch the evaluator. Two rechecked results can raise the same advisory only for the same native task and different programs and runs. Local and native outcomes stay separate. The interpretation remains an investigator's judgment. The ledger retains the import as a snapshot, so recheck the originals before later scientific use.
 
+### Link new evidence to a claim
+
+Suppose two tests of `matched-gain` used the wrong answer key. Preserve the original files and record the corrected analysis separately. Reuse the exact candidate, scope and claim ID from the affected tests.
+
+```bash
+python3 forge.py evidence learn "$project" --source results/rescored.md \
+  --scope "Same task and frozen evaluation" --claim-id matched-gain \
+  --relation correct --before "Both changes missed the prediction" \
+  --after "The corrected scores disagree. Check the two subsets separately."
+python3 forge.py evidence list "$project"
+python3 forge.py step "$project" decision --json
+```
+
+| Relation | Effect on earlier current records with the same question, workflow, candidate, scope and claim ID |
+|---|---|
+| `supplement` | Adds context beside the premise reminder. This is the default for a follow-up with a claim ID. |
+| `contradict` | Keeps both accounts and flags a conflict for reconciliation. Suspends the repeated-failure reminder for this claim. |
+| `correct` | Withdraws the earlier records because of an error. Use an independent corrected source. |
+| `supersede` | Replaces the earlier records with a revised analysis. Use a fresh claim ID or narrower scope for unrelated tests. |
+
+The last three relations require an existing current claim. A fixture cannot contradict or replace research evidence. Corrections and replacements record the affected lesson IDs in `targets`. The ledger retains the original entries as `superseded`, excludes them from reminders and blocks their reuse in Spark and exports. Their descendants become stale. A changed replacement does not revive a withdrawn measurement. The researcher chooses the relation and checks its scientific scope.
+
 ## Keep local provenance and explicitly share selected lessons
 
 Each registration adds a content-addressed JSON record to `research-wiki/forge/` and links it from `research-wiki/log.md`. Existing ARIS cards and graphs remain intact. Replanning preserves this history. `evidence list` checks the question and source hashes and flags changed records. Switching workflows also marks earlier Spark and ARIS receipts as stale.
@@ -138,4 +164,4 @@ python3 forge.py evidence export "$project" LESSON_ID \
   --memory-dir ../local-evo-workspace/memory --store experiment
 ```
 
-Repeating the same export leaves a single entry. Source types and evaluation limits travel with the lesson. Raw artifacts and source paths stay in the Forge project. Changed sources, synthetic materials and Forge studies without an explicit `synthetic` flag are ineligible for export. Rebind older training lessons marked `changed` using the study report. The operation does not start an EvoScientist session, modify a native cycle counter or automatically share private history. Review the text before granting another application access to this directory.
+Repeating an unchanged export leaves a single entry. If a later audit or conflict changes the summary, exporting again appends the updated snapshot. Source types, evaluation limits, audit judgments and linked record IDs travel with the lesson. Raw artifacts and source paths stay in the Forge project. Changed sources, synthetic materials and Forge studies without an explicit `synthetic` flag are ineligible for export. Rebind older training lessons marked `changed` using the study report. A local export is a snapshot. If a later correction withdraws an exported lesson, export the replacement and review the old entry in the destination. The operation does not start an EvoScientist session, modify a native cycle counter or automatically share private history. Review the text before granting another application access to this directory.

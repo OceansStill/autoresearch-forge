@@ -13,6 +13,7 @@ import unicodedata
 from forge_prompts import PROMPTS
 
 LEDGER = Path("research-wiki/forge")
+LOCAL_ONLY = {"synthetic", "synthetic_unknown"}
 REASONS = (
     "observation",
     "undertrained",
@@ -214,27 +215,47 @@ def _review(args, src):
     if not args.audit and not src.present("EXPERIMENT_AUDIT.json"):
         return out
     out["audit"] = src.add(args.audit or "EXPERIMENT_AUDIT.json")
-    audit = src.read(out["audit"])
+    out.update(_audit(src, src.read(out["audit"])))
+    return out
+
+
+def _audit(src, audit):
+    """Apply the same input checks to direct audits and imported ARIS reviews."""
     status = str(audit["integrity_status"]).lower()
     if status not in {"pass", "warn", "fail", "unavailable"}:
         raise ValueError("Unknown ARIS integrity status")
     hashes = audit.get("audited_input_hashes", {})
     if not isinstance(hashes, dict):
         raise ValueError("Invalid ARIS input hashes")
+    inputs = []
+    limits = {_source_type(src.root, audit)} & LOCAL_ONLY
     for name, expected in hashes.items():
         if not isinstance(expected, str):
             raise ValueError("Missing ARIS input hash")
-        src.add(name, expected.removeprefix("sha256:"))
-    out.update(
+        key = src.add(name, expected.removeprefix("sha256:"))
+        inputs.append(key)
+        path = src.root / key
+        if path.suffix.lower() in {".json", ".md", ".txt", ".log"}:
+            data = None
+            if path.suffix.lower() == ".json":
+                try:
+                    data = _read(path)
+                except ValueError:
+                    # ARIS accepts arbitrary files, including arrays of results.
+                    pass
+            origins = {_source_type(path, data), _arena_origin(src, key, data or {})}
+            limits.update(origins & LOCAL_ONLY)
+    return dict(
         status=status,
         inputs_bound=bool(hashes),
+        audited_inputs=inputs,
+        limits=sorted(limits),
         acceptance_status=audit.get("acceptance_status", "unknown"),
         executor_family=audit.get("executor_family"),
         reviewer_family=audit.get("reviewer_family"),
         verdict_id=audit.get("verdict_id"),
         claims=audit.get("claims", []),
     )
-    return out
 
 
 def _reversals(data):
@@ -455,7 +476,7 @@ def _tested_final(args, src, sources):
 
 _FIXTURE = re.compile(
     r"""(?im)^\s*(?:[-*#>{]+\s*)?(?:["']?(?:synthetic|software_fixture_only)["']?\s*[:=]\s*["']?(?:true|yes|1)\b"""
-    r"""|(?:source_type|provenance|source_kind)\s*:\s*["']?(?:synthetic|fixture)\b"""
+    r"""|["']?(?:source_type|provenance|source_kind|kind)["']?\s*:\s*["']?(?:synthetic|fixture)\b"""
     r"|(?:this is (?:a )?)?synthetic (?:fixture|example|demo|test|interface)\b"
     r"|all inputs are synthetic\b|no study performed\b|合成(?:示例|样例|测试|夹具))"
 )
@@ -469,9 +490,15 @@ def _source_type(path, data=None):
                 return "synthetic"
         return "researcher_note"
     limits = data.get("limits")
+    groups = data.get("groups")
+    conditions = [data.get("conditions")]
+    if isinstance(groups, list):
+        conditions.extend(g.get("conditions") for g in groups if isinstance(g, dict))
     if (
         data.get("synthetic") is True
         or data.get("software_fixture_only") is True
+        or data.get("kind") in ("fixture", "synthetic")
+        or any(isinstance(c, dict) and c.get("kind") == "fixture" for c in conditions)
         or data.get("source_type") in ("synthetic", "fixture")
         or (isinstance(limits, list) and "synthetic" in limits)
     ):
@@ -480,6 +507,10 @@ def _source_type(path, data=None):
         return "synthetic_unknown"
     if "synthetic" in data and type(data["synthetic"]) is not bool:
         return "synthetic_unknown"
+    if "integrity_status" in data:
+        return "aris_audit"
+    if data.get("kind") in ("learn", "review") and "files" in data:
+        return "forge_lesson" if data["kind"] == "learn" else "aris_review"
     if data.get("backend") == "agsci":
         return "native_index"
     if "study_id" in data:
@@ -510,16 +541,19 @@ def _has_training_fields(data):
 
 def _check_study_binding(src, data):
     """Check a report against its local snapshot and any embedded trial receipts."""
-    from forge_training import candidate_binding
+    from forge_training import candidate_binding, implementation_binding
 
     binding = candidate_binding(data)
+    implementation = implementation_binding(data)
     key = data["study_id"]
     if re.fullmatch("[0-9a-f]{16}", key):
         snapshot = f"training/runs/{key}/study.json"
         if _inside(src.root, snapshot).is_file():
             study = src.read(snapshot)
-            if candidate_binding(study) != binding or any(
-                data[k] != study[k] for k in study.keys() & data.keys()
+            if (
+                candidate_binding(study) != binding
+                or implementation_binding(study) != implementation
+                or any(data[k] != study[k] for k in study.keys() & data.keys())
             ):
                 raise ValueError(
                     "Study candidate or conditions differ from the original snapshot"
@@ -534,6 +568,7 @@ def _check_study_binding(src, data):
             continue
         if (
             candidate_binding(receipt) != binding
+            or implementation_binding(receipt) != implementation
             or receipt.get("study_id") != key
             or receipt.get("synthetic") is not data.get("synthetic")
         ):
@@ -557,12 +592,18 @@ def _learn(args, src):
             if not value:
                 raise ValueError("A failed prediction needs both --premise and --fix")
             change[key] = value
-        if getattr(args, "claim_id", None) is not None:
-            change["claim_id"] = _label(args.claim_id)
-    elif args.premise or args.fix or getattr(args, "claim_id", None) is not None:
-        raise ValueError(
-            "Use --premise, --fix and optional --claim-id with --reason failed-prediction"
-        )
+    elif args.premise or args.fix:
+        raise ValueError("Use --premise and --fix with --reason failed-prediction")
+    if getattr(args, "claim_id", None) is not None:
+        change["claim_id"] = _label(args.claim_id)
+    if getattr(args, "relation", None):
+        if "claim_id" not in change or args.reason == "failed-prediction":
+            raise ValueError(
+                "Use --relation with --claim-id on a follow-up observation"
+            )
+        change["relation"] = args.relation
+    elif "claim_id" in change and args.reason != "failed-prediction":
+        change["relation"] = "supplement"
     limits = set()
     if args.reason in ("undertrained", "implementation", "inconclusive"):
         limits.add(args.reason)
@@ -587,7 +628,7 @@ def _learn(args, src):
         source_type = _source_type(src.root / key, data)
         if getattr(args, "synthetic", False):
             source_type = "synthetic"
-        if source_type in {"synthetic", "synthetic_unknown"}:
+        if source_type in LOCAL_ONLY:
             limits.add(source_type)
         if source_type == "native_index" and "test_rationale" in change:
             source_type = "rechecked_native"
@@ -659,27 +700,133 @@ def _learn(args, src):
     )
 
 
-def _legacy_lesson(root, event):
-    """Recover provenance from v3.4 sources in memory. Never rewrite their ledger IDs."""
-    types = {}
+def _arena_origin(src, key, data):
+    """A paired verdict can omit the conditions. Bind them in the original round."""
+    path = Path(key)
+    if len(path.parts) >= 3 and path.parts[0] == "arena":
+        name = Path(*path.parts[:2]) / "round.json"
+        if not _inside(src.root, name).is_file():
+            return "synthetic_unknown"
+        meta = src.read(name)
+        if meta.get("mode") == "paired":
+            name = meta.get("conditions")
+            digest = meta.get("inputs", {}).get(name)
+            if not name or not digest:
+                raise ValueError("Missing paired run conditions")
+            src.add(name, digest)
+            return _source_type(src.root / name, src.read(name))
+    if data.get("mode") == "paired":
+        # A detached verdict cannot show that the pair used research materials.
+        return "synthetic_unknown"
+
+
+def _bind_record(src, record):
+    """Pin the ledger entry and all its present and absent inputs."""
+    path = LEDGER / (record["id"] + ".json")
+    if _digest(src.read(path))[:16] != record["id"]:
+        raise ValueError("Changed evidence record")
+    for key, digest in record["files"].items():
+        if digest is not None:
+            src.add(key, digest)
+        elif src.present(key):
+            raise ValueError("A previously absent source appeared")
+
+
+def bind_lesson(src, event):
+    """A prepared round must also go stale if a cited claim update changes."""
+    _bind_record(src, event)
+    for update in event.get("_updates", []):
+        _bind_record(src, update)
+
+
+def _lineage(src, event, records):
+    """Carry provenance through derived lessons, direct audits and reviewed inputs."""
+    parents = {}
+    audits = {}
     limits = set(event["limits"])
+    by_id = {r["id"]: r for r in records}
+    legacy = "source_types" not in event
+    types = event.setdefault("source_types", {})
     if not event.get("sources"):
         limits.add("synthetic_unknown")
-    for key in event.get("sources", []):
-        path = _inside(root, key)
-        if not path.is_file() or _sha(path) != event["files"].get(key):
-            continue
-        data = _read(path) if key.lower().endswith(".json") else None
-        kind = _source_type(path, data)
-        types[key] = kind
-        if kind in {"synthetic", "synthetic_unknown"}:
-            limits.add(kind)
-        if kind == "study_report":
-            limits.add("comparison_unknown")
-    if event.get("track") and event["runs"]:
+    if legacy and event.get("track") and event["runs"]:
         event["role"] = "retrospective"
         limits.add("retrospective")
-    event.update(source_types=types, limits=sorted(limits))
+    for key in event.get("sources", []):
+        path = _inside(src.root, key)
+        if key not in src.files:
+            raise ValueError("Missing receipt hash for lesson source")
+        data = src.read(key) if path.suffix.lower() == ".json" else None
+        kind = _source_type(path, data)
+        data = data or {}
+        if legacy and kind == "study_report":
+            limits.add("comparison_unknown")
+        origin = _arena_origin(src, key, data)
+        if origin in LOCAL_ONLY and kind != "synthetic":
+            kind = origin
+        if kind in LOCAL_ONLY:
+            limits.add(kind)
+        if types.get(key) not in {"synthetic", "rechecked_native"}:
+            types[key] = kind
+        if "integrity_status" in data:
+            review = dict(
+                _audit(src, data), id=src.files[key][:16], contract=None, audit=key
+            )
+            audits[key] = _review_fields(review)
+        if data.get("kind") not in ("review", "learn") or "files" not in data:
+            continue
+        parent = by_id.get(_digest(data)[:16])
+        if not parent or not _current(src.root, parent):
+            raise ValueError("Select a current parent record from this project")
+        bind_lesson(src, parent)
+        if parent["kind"] == "review":
+            audits[parent.get("audit") or key] = _review_fields(parent)
+            continue
+        parents[parent["id"]] = dict(
+            scope=parent["scope"], status=parent["status"], track=parent.get("track")
+        )
+        limits.update(parent["limits"])
+        limits.add("derived")
+        audits.update(parent.get("audits", {}))
+
+    event.update(parents=parents, audits=audits, limits=sorted(limits))
+    _link_reviews(src, event, records)
+
+
+def _link_reviews(src, event, records):
+    """A registered review follows the files it audited, even on a later import."""
+    sources = set(src.files) - {"question.md"}
+    for review in records:
+        if review["kind"] != "review" or not review.get("audit"):
+            continue
+        audit = review["audit"]
+        inputs = review.get("audited_inputs")
+        if inputs is None and _current(src.root, review):
+            inputs = _read(_inside(src.root, audit)).get("audited_input_hashes", {})
+        if audit not in event.get("sources", []) and not sources.intersection(
+            inputs or ()
+        ):
+            continue
+        if not _current(src.root, review):
+            continue
+        _bind_record(src, review)
+        event["audits"][audit] = _review_fields(review)
+    limits = set(event["limits"])
+    for review in event["audits"].values():
+        limits.update(review.get("limits", []))
+        if (
+            review["status"] != "pass"
+            or review["acceptance_status"] != "accepted"
+            or not review["inputs_bound"]
+            or review["families"] != "distinct"
+            or not review["claim_impacts"]
+            or any(
+                c["id"] == "unknown" or c["impact"] != "supported"
+                for c in review["claim_impacts"]
+            )
+        ):
+            limits.add("audit_limited")
+    event["limits"] = sorted(limits)
 
 
 def _events(root):
@@ -689,13 +836,34 @@ def _events(root):
         event = _read(_inside(root, path))
         if path.stem != _digest(event)[:16]:
             raise ValueError(f"Changed evidence record {path.name}")
-        if event["kind"] == "learn" and "source_types" not in event:
-            _legacy_lesson(root, event)
         records.append(dict(event, id=path.stem))
-    return sorted(records, key=lambda e: e["recorded"])
+    records.sort(key=lambda e: e["recorded"])
+    prior = []
+    reviews = [e for e in records if e["kind"] == "review"]
+    for event in records:
+        if event["kind"] == "learn":
+            legacy = "parents" not in event or "source_types" not in event
+            later = [r for r in reviews if r["recorded"] > event["recorded"]]
+            if (legacy or later) and _current(root, event):
+                # Never rewrite a historical ledger ID.
+                src = Sources(root)
+                src.files = event["files"]
+                try:
+                    if legacy:
+                        _lineage(src, event, prior)
+                    if later:
+                        _link_reviews(src, event, later)
+                except (ValueError, OSError, KeyError):
+                    event["_changed_parent"] = True
+            event.setdefault("source_types", {})
+        prior.append(event)
+    _apply_relations(root, records)
+    return records
 
 
 def _current(root, event):
+    if event.get("_superseded_by") or event.get("_changed_parent"):
+        return False
     if event["kind"] == "learn" and any("backend" not in run for run in event["runs"]):
         # Old lessons could promote a synthetic trial receipt. Rebind the report.
         return False
@@ -704,6 +872,9 @@ def _current(root, event):
         or event.get("track")
         or event.get("runs")
         or event.get("premise")
+        or event.get("claim_id")
+        or event.get("parents")
+        or event.get("audits")
     ):
         plan = _read(_inside(root, "forge-plan.json"))
         if event["workflow"] != plan["workflow"]:
@@ -750,18 +921,120 @@ def _review_fields(event):
         "families": _families(event),
         "acceptance_status": event.get("acceptance_status") or "unknown",
         "claim_impacts": impacts,
+        "limits": event.get("limits", []),
     }
 
 
-def review_summary(review):
+def _judgments(review):
     judgments = ", ".join(
         f"{c['id']} {c['impact']}" for c in review.get("claim_impacts", [])
     )
     return (
         f"integrity={review['status']} · acceptance={review.get('acceptance_status', 'unknown')} "
-        f"· claims={judgments or 'unknown'} · families={review['families']} "
+        f"· claims={judgments or 'unknown'} · families={review['families']}"
+    )
+
+
+def review_summary(review):
+    return (
+        f"{_judgments(review)} "
         f"· contract={review.get('contract', 'unknown')} · audit={review.get('audit') or 'unavailable'}"
     )
+
+
+def _claim_key(event):
+    return (
+        event.get("track"),
+        event.get("candidate_record"),
+        _phrase(event["scope"]),
+        event["claim_id"],
+    )
+
+
+def _relate(src, event, records):
+    """Capture the prior versions in scope, never subsequent measurements."""
+    targets = [
+        r["id"]
+        for r in records
+        if r.get("claim_id")
+        and _claim_key(r) == _claim_key(event)
+        and _current(src.root, r)
+        and LOCAL_ONLY.isdisjoint(r["limits"])
+    ]
+    if event["relation"] != "supplement":
+        if not targets:
+            raise ValueError("No current claim with this ID, candidate and scope")
+        if not LOCAL_ONLY.isdisjoint(event["limits"]):
+            raise ValueError("A fixture cannot revise a research claim")
+        if event["relation"] in {"correct", "supersede"} and any(
+            f"{LEDGER}/{key}.json" in src.files for key in targets
+        ):
+            raise ValueError("Use the corrected original evidence to replace a claim")
+    event["targets"] = targets
+
+
+def _apply_relations(root, records):
+    """Resolve append-only corrections without mutating the historical receipts."""
+    by_id = {r["id"]: r for r in records}
+    for event in records:
+        # A changed replacement cannot silently revive a withdrawn measurement.
+        if event.get("relation") in ("correct", "supersede") and LOCAL_ONLY.isdisjoint(
+            event["limits"]
+        ):
+            for previous in event["targets"]:
+                if previous in by_id:
+                    by_id[previous]["_superseded_by"] = event["id"]
+    claims = {}
+    for event in records:
+        for key in event.get("parents", {}):
+            if key not in by_id or not _current(root, by_id[key]):
+                event["_changed_parent"] = True
+        if (
+            event.get("claim_id")
+            and _current(root, event)
+            and LOCAL_ONLY.isdisjoint(event["limits"])
+        ):
+            claims.setdefault(_claim_key(event), []).append(event)
+    for group in claims.values():
+        updates = [r for r in group if r.get("relation")]
+        conflict = any(r["relation"] == "contradict" for r in updates)
+        for event in group:
+            if conflict:
+                event["limits"] = sorted(set(event["limits"]) | {"conflict"})
+            event["_updates"] = [
+                r for r in updates if event["id"] in r.get("targets", [])
+            ]
+    for event in records:
+        if any(
+            "conflict" in by_id[k]["limits"]
+            for k in event.get("parents", {})
+            if k in by_id
+        ):
+            event["limits"] = sorted(set(event["limits"]) | {"conflict"})
+
+
+def lesson_context(root, event):
+    """Selected handoff fields only. Keep paths, raw claims and review notes local."""
+    lines = []
+    for key, parent in event.get("parents", {}).items():
+        track = f" · candidate={parent['track']}" if parent["track"] else ""
+        lines.append(
+            f"Derived from {key} · {parent['status']} · {parent['scope']}{track}"
+        )
+    for review in event.get("audits", {}).values():
+        bound = "bound" if review["inputs_bound"] else "unavailable"
+        lines.append(f"ARIS {review['id']} · {_judgments(review)} · inputs={bound}")
+    if "claim_id" in event:
+        link = event.get("relation", event["status"])
+        refs = ", ".join(event.get("targets", []))
+        lines.append(
+            f"Claim {event['claim_id']} · {link}" + (f" · {refs}" if refs else "")
+        )
+        for update in event.get("_updates", []):
+            lines.append(
+                f"Related {update['relation']} · {update['id']} · check before reuse"
+            )
+    return "".join(line + "\n" for line in lines)
 
 
 def review_context(project, candidate=None):
@@ -853,25 +1126,29 @@ def _export(root, args):
     if (
         not event
         or not _current(root, event)
-        or {"synthetic", "synthetic_unknown"}.intersection(event["limits"])
+        or not LOCAL_ONLY.isdisjoint(event["limits"])
     ):
         raise ValueError("Select a current, non-synthetic lesson ID")
     folder = args.memory_dir.expanduser().resolve()
     folder.mkdir(parents=True, exist_ok=True)
     marker = f"Forge lesson {args.id}"
     limits = ", ".join(event["limits"]) or "limited to the recorded comparison"
+    notes = "".join(f"- {s}\n" for s in lesson_context(root, event).splitlines())
     text = (
         f"\n\n## {marker}\n\n"
         f"- Sources · {_source_summary(event)}\n"
         f"- Scope · {event['scope']}\n- Earlier prediction or control · {event['before']}\n"
         f"- Next prediction or control · {event['after']}\n"
         f"- Evidence · {event['status']} · {limits}. Longer training remains unknown.\n"
+        f"{notes}"
     )
-    _append(folder / (args.store + "-memory.md"), marker, text)
+    # A later review or contradiction can change the effective context while
+    # retaining the original record ID. Preserve both snapshots, once each.
+    _append(folder / (args.store + "-memory.md"), text, text)
     print(f"Recorded {marker} in {args.store}-memory.md")
 
 
-def premise_context(root, records):
+def premise_context(root, records, *, pairs=None):
     """Find a pair of scoped misses. Different file names alone are insufficient."""
     groups = {}
     conditions = {}
@@ -945,8 +1222,12 @@ def premise_context(root, records):
         fixes.setdefault(fix, event["id"])
         if len(fixes) > 1:
             other = next(ref for key, ref in fixes.items() if key != fix)
+            if pairs is not None:
+                pairs.append((other, event["id"]))
             refs = f"{LEDGER}/{event['id']}.json + {LEDGER}/{other}.json"
             latest = f"attack-premise · {refs}\n" + PROMPTS["attack-premise"]
+            for update in event.get("_updates", []):
+                latest += f"\nClaim {event['claim_id']} · {update['relation']} · {update['id']} · {update['after']}"
             if not native and not any(r.get("conditions") for r in event["runs"]):
                 latest += (
                     "\nResearcher reports only. Training conditions are unverified."
@@ -1024,9 +1305,7 @@ def candidate_step(project, step, track):
 def _bind(root, src, track):
     card = _select(root, _events(root), track)
     # Bind to the exact card and its inputs, so a changed source also invalidates the lesson.
-    src.add(LEDGER / (card["id"] + ".json"))
-    for name, digest in card["files"].items():
-        src.add(name, digest)
+    _bind_record(src, card)
     return card["id"]
 
 
@@ -1080,6 +1359,14 @@ def _step_entries(root, records, kind):
     result = []
     for batch in groups.values():
         current = list(islice((e for e in reversed(batch) if _current(root, e)), 3))
+        # Corrections and open conflicts remain visible after unrelated notes.
+        result.extend(
+            e
+            for e in batch
+            if e.get("relation") in ("correct", "supersede", "contradict")
+            and e not in current
+            and _current(root, e)
+        )
         result.extend(reversed(current))
         if not current or current[0] != batch[-1]:
             result.append(batch[-1])
@@ -1113,7 +1400,7 @@ def _study_summary(run):
     return result
 
 
-def step_context(project, stage, candidate=None):
+def step_context(project, stage, candidate=None, *, next_questions=None):
     """Show scoped summaries and references. Keep the underlying data local."""
     root = Path(project).resolve()
     records = _events(root)
@@ -1141,7 +1428,12 @@ def step_context(project, stage, candidate=None):
             "Compare predictions against the same simple rival. Reconsider earlier candidates if new evidence separates them. Use --candidate NAME to focus."
         )
     if stage in {"directions", "evidence", "proposal", "decision"}:
-        cue = premise_context(root, records)
+        pairs = []
+        cue = premise_context(root, records, pairs=pairs)
+        if next_questions is not None and stage in {"directions", "decision"}:
+            from forge_discovery import propose_questions
+
+            next_questions.extend(propose_questions(root, records, pairs))
         if cue:
             lines.append(cue)
     for kind, use in (
@@ -1214,6 +1506,7 @@ def step_context(project, stage, candidate=None):
                         "Study provenance unknown. Recheck the report before research use."
                     )
                     continue
+                lines.extend(lesson_context(root, event).splitlines())
                 if event.get("test_rationale"):
                     lines.append(
                         "Recorded interpretation of a rechecked final · "
@@ -1230,10 +1523,6 @@ def step_context(project, stage, candidate=None):
                 lines.append(
                     f"Recorded revision · {event['scope']} · {event['before']} → {event['after']}"
                 )
-                if stage in {"directions", "decision"}:
-                    from forge_discovery import follow_up
-
-                    lines.append(follow_up(event))
     return "\n".join(lines)
 
 
@@ -1252,6 +1541,8 @@ def _handle(args):
             if args.candidate is not None and event.get("track") != args.candidate:
                 continue
             state = "current" if _current(root, event) else "changed"
+            if "_superseded_by" in event:
+                state = "superseded"
             print(
                 event["id"],
                 event["kind"],
@@ -1259,6 +1550,16 @@ def _handle(args):
                 state,
                 *([event["track"]] if event.get("track") else []),
                 *([_source_summary(event)] if event["kind"] == "learn" else []),
+                *(
+                    [f"claim={event['claim_id']}", event.get("relation", "")]
+                    if event.get("claim_id")
+                    else []
+                ),
+                *(
+                    [f"by={event['_superseded_by']}"]
+                    if "_superseded_by" in event
+                    else []
+                ),
             )
         return
     src = Sources(root)
@@ -1274,6 +1575,11 @@ def _handle(args):
         track = _lesson_track(args, src, data)
     if track is not None:
         data.update(track=track, candidate_record=_bind(root, src, track))
+    if kind == "learn":
+        records = _events(root)
+        _lineage(src, data, records)
+        if "relation" in data:
+            _relate(src, data, records)
     _save(root, kind, data, src)
 
 
@@ -1340,6 +1646,11 @@ def register(commands):
             cmd.add_argument(
                 "--claim-id",
                 help="Stable ID for one premise and prediction under the same scope",
+            )
+            cmd.add_argument(
+                "--relation",
+                choices=("supplement", "contradict", "supersede", "correct"),
+                help="Relate this observation to earlier lessons with the same claim ID and scope",
             )
             cmd.add_argument(
                 "--verify-run",

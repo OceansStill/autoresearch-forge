@@ -10,7 +10,9 @@ Consult each installed `entrypoint` only for its part of the task. Native paths 
 
 For original methods, first identify a consequential question and an observation that separates rival explanations. Keep any preferred solution out of this step. When Idea Spark is active, use `spark prepare` with that question and selected sources. Start each premise in a fresh context with `spark start` and follow the native skill. Read `spark synthesize` to compare actual proposals and limitations. Keep failed cards as diagnostic records. For a diagnostic question alone, stop at the explanation and distinguishing test.
 
-When an observation changes the question, use `step PROJECT directions --atlas ID ID` for a local comparison of selected phenomena. Separate published leads from local measurements. For a new design, `spark prepare` accepts the same `--atlas` IDs and an optional `--lesson ID` to test a revised prediction. Avoid disclosing a preferred solution to independent authors. Use `arena` in paired mode for blind comparisons of two real outputs.
+When an observation changes the question, use `step PROJECT directions --atlas ID ID` to compare phenomena. Separate published leads from measurements. For a new design, give `spark prepare` the same IDs and a selected `--lesson ID`. Read the local packet in each isolated context. Explain which observation changed the proposed operation, prediction or simplest control, or why the original prediction stands. Keep preferred answers private. Use paired Arena reviews for two real outputs.
+
+At directions and decision, use the suggested questions to explore a rival cause, transfer a relation across domains or revisit a shared assumption. Keep unresolved measurements open. Explain which observation would justify changing course or ending this line of inquiry. Candidate cards describe hypotheses. Check that the implementation actually changes the intended forward operation or parameter update before drawing conclusions.
 
 ## Handoffs
 

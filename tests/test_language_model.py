@@ -1,6 +1,7 @@
 """Offline setup and readiness tests. No dependency on PyTorch or a scheduler."""
 
 import json
+from hashlib import sha256
 import os
 from pathlib import Path
 import subprocess
@@ -99,6 +100,68 @@ class ByteStudyTests(unittest.TestCase):
         self.assertEqual(plan["planned_window_coverage"]["status"], "uncovered")
         self.assertEqual(plan["study"]["horizons"], [100, 500, 1000])
         self.assertFalse((self.project / "training/runs").exists())
+
+    def test_custom_method_is_frozen_without_importing_it(self):
+        method = self.project / "operation.py"
+        method.write_text(
+            "raise RuntimeError('not at setup')\ndef combine(a,b): return a - b\n"
+        )
+        digest = sha256(method.read_bytes()).hexdigest()
+        self.run_cli(self.setup_args + ["--implementation", method.name])
+        method.write_text("def combine(a,b): return a + b\n")
+        plan = json.loads(self.run_cli(CLI + ["train", "plan", self.project, "--json"]))
+        self.assertEqual(plan["study"]["implementation_sha256"], digest)
+        self.assertEqual({t["implementation_sha256"] for t in plan["trials"]}, {digest})
+        self.run_cli(CLI + ["train", "slurm", self.project])
+        folder = self.project / "training"
+        config = folder / "study.json"
+        config.write_text(
+            json.dumps(
+                {k: v for k, v in plan["study"].items() if k != "implementation_sha256"}
+            )
+        )
+        self.assertIn(
+            "revision differs",
+            self.run_cli(CLI + ["train", "plan", self.project], ok=False),
+        )
+        config.write_text(json.dumps(plan["study"]))
+        frozen = folder / "runs" / plan["study_id"] / "candidate.py"
+        self.assertEqual(sha256(frozen.read_bytes()).hexdigest(), digest)
+        frozen.write_text("changed")
+        self.assertIn(
+            "implementation changed",
+            self.run_cli(CLI + ["train", "report", self.project], ok=False),
+        )
+        (folder / "candidate.py").write_text("changed")
+        self.assertIn(
+            "implementation changed",
+            self.run_cli(CLI + ["train", "plan", self.project], ok=False),
+        )
+
+    def test_optimizer_uses_its_own_matched_control(self):
+        method = self.project / "opt.py"
+        args = self.setup_args + [
+            "--kind",
+            "optimizer",
+            "--implementation",
+            method.name,
+        ]
+        method.write_text("def combine(a,b): return a + b\n")
+        self.assertIn("make_optimizer", self.run_cli(args, ok=False))
+        method.write_text("def make_optimizer(params,lr): return None\n")
+        self.run_cli(args)
+        study = json.loads((self.project / "training/study.json").read_text())
+        self.assertIn("candidate update norm", study["variants"]["control"])
+        self.assertIn("make_optimizer", study["variants"]["candidate"])
+
+    def test_data_files_cannot_supply_python_code(self):
+        os.link(self.project / "holdout", self.project / "impl.py")
+        for name in ("train", "validation", "holdout", "impl.py"):
+            result = self.run_cli(
+                self.setup_args + ["--implementation", name], ok=False
+            )
+            self.assertIn("separate from every data split", result)
+            self.assertFalse((self.project / "training").exists())
 
     def test_separate_splits_and_trainer_dimensions(self):
         self.assertIn(

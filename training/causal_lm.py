@@ -1,6 +1,7 @@
 """Configure a local byte-level Transformer or run one frozen Forge trial."""
 
 import argparse
+import ast
 from hashlib import sha256
 import json
 import math
@@ -29,6 +30,11 @@ def configure():
     parser.add_argument("--kind", choices=["architecture", "optimizer"])
     parser.add_argument(
         "--candidate", help="Bind the configured study to this candidate card"
+    )
+    parser.add_argument(
+        "--implementation",
+        type=Path,
+        help="Trusted project-relative Python file defining combine(a, b) or make_optimizer(params, lr)",
     )
     parser.add_argument(
         "--synthetic", action="store_true", help="Label synthetic test data"
@@ -119,10 +125,52 @@ def configure():
             )
         except ValueError as error:
             parser.error(str(error))
+    if args.implementation is not None:
+        path = (project / args.implementation).resolve()
+        if (
+            args.implementation.is_absolute()
+            or not path.is_relative_to(project)
+            or not path.is_file()
+        ):
+            parser.error("Choose a project-relative implementation file")
+        if any(path.samefile(split) for split in files.values()):
+            parser.error("Keep the implementation separate from every data split")
+        source = path.read_bytes()
+        entry = "combine" if kind == "architecture" else "make_optimizer"
+        try:
+            tree = ast.parse(source, filename=path.name)
+        except (SyntaxError, ValueError) as error:
+            parser.error(str(error))
+        if not any(
+            isinstance(node, ast.FunctionDef) and node.name == entry
+            for node in tree.body
+        ):
+            parser.error(f"Define {entry} in the selected implementation")
+        fingerprint = sha256(source).hexdigest()
+        study["implementation_sha256"] = fingerprint
+        study["source_revision"] = f"forge-byte-lm-v2:{fingerprint}"
+        study["variants"]["candidate"] = f"{entry} · {fingerprint[:12]}"
+        if kind == "optimizer":
+            study["variants"]["control"] = "SGD scaled to local candidate update norm"
+    elif args.candidate:
+        print(
+            f"Built-in example only · {names[2]}. A card identifies a hypothesis. Use --implementation for custom code."
+        )
     folder.mkdir()
+    if args.implementation is not None:
+        (folder / "candidate.py").write_bytes(source)
     (folder / "trainer.py").write_bytes(Path(__file__).read_bytes())
     (folder / "study.json").write_text(json.dumps(study, indent=2) + "\n")
     print(f"Prepared {kind} · inspect training/study.json before training")
+
+
+def load_implementation(path, expected):
+    """Execute only the reviewed bytes, on an explicit probe or training run."""
+    if path.is_symlink() or sha256(source := path.read_bytes()).hexdigest() != expected:
+        raise ValueError("Candidate implementation changed")
+    namespace = {"__name__": "forge_candidate", "__file__": str(path)}
+    exec(compile(source, str(path), "exec"), namespace)
+    return namespace
 
 
 def train(request):
@@ -140,6 +188,7 @@ def train(request):
         opts[k] for k in ("batch", "length", "width", "layers")
     )
     branch = job["variant"] if job["kind"] == "architecture" else "baseline"
+    custom = job.get("implementation_sha256")
 
     def load(name):
         path = Path(job[name + "_split"]).resolve()
@@ -168,6 +217,8 @@ def train(request):
             h = F.scaled_dot_product_attention(q, k, v, is_causal=True)
             x = x + self.out(h.transpose(1, 2).reshape(b, t, width))
             a, b = self.ff(x).chunk(2, dim=-1)
+            if custom and branch == "candidate":
+                return x + self.down(method["combine"](a, b))
             signal = F.gelu(a) if branch == "baseline" else F.silu(a)
             return x + self.down(signal * b if branch == "candidate" else signal + b)
 
@@ -186,9 +237,18 @@ def train(request):
             return self.layers(self.emb(tokens) + self.pos)
 
     model = Model().to(device)
+    method = {}
+    if custom and (
+        branch == "candidate"
+        or (job["kind"] == "optimizer" and job["variant"] != "baseline")
+    ):
+        method = load_implementation(Path(__file__).with_name("candidate.py"), custom)
     params = list(model.parameters())
     lr = opts["lr"]
-    opt = torch.optim.Adam(params, lr=lr)
+    if custom and job["kind"] == "optimizer" and job["variant"] != "baseline":
+        opt = method["make_optimizer"](params, lr)
+    else:
+        opt = torch.optim.Adam(params, lr=lr)
     use_sgd = job["kind"] == "optimizer" and job["variant"] != "candidate"
     sampler = torch.Generator().manual_seed(job["seed"])
     macs = sum(
@@ -224,14 +284,17 @@ def train(request):
             loss(rows).backward()
             with torch.no_grad():
                 before = [p.clone() for p in params]
+                if use_sgd:
+                    # An optimizer can overwrite or clear gradients during step().
+                    gradients = [p.grad.clone() for p in params]
                 opt.step()
                 update = norm(p - old for p, old in zip(params, before))
                 if use_sgd:
                     factor = lr
                     if job["variant"] == "control":
-                        factor = update / norm(p.grad for p in params).clamp_min(1e-12)
-                    for p, old in zip(params, before):
-                        p.copy_(old - factor * p.grad)
+                        factor = update / norm(gradients).clamp_min(1e-12)
+                    for p, old, gradient in zip(params, before, gradients):
+                        p.copy_(old - factor * gradient)
                     update = norm(p - old for p, old in zip(params, before))
             if step in job["horizons"]:
                 exposure = step * batch * length
