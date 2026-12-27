@@ -1,4 +1,4 @@
-# AutoResearch Forge
+# ![AutoResearch Forge](docs/assets/forge-banner.webp)
 
 **v3.6.0 · 按研究问题挑选技能，把不同插件的技能组合在同一步。**
 
@@ -97,6 +97,8 @@ flowchart TD
 </details>
 
 ### Idea Spark
+
+![机器人铁匠在同一张蓝图上比较三种烧红的锻件，分别是弹簧、回环和分支。](docs/assets/idea-spark.webp)
 
 循环加深后，平均准确率持平可能掩盖了两组变化，有些错误得到纠正，有些正确答案被改错。先逐题核对两种变化。如果目标是构造新方法，再问共享更新怎样才能修正错误并保留正确解。让不同视角面对同一个问题，分别从不同前提出发。
 

@@ -1,4 +1,4 @@
-# AutoResearch Forge
+# ![AutoResearch Forge](docs/assets/forge-banner.webp)
 
 **v3.6.0 · Choose skills for a research question and combine them across plugins in the same step.**
 
@@ -97,6 +97,8 @@ flowchart TD
 </details>
 
 ### Idea Spark
+
+![A robot smith compares a glowing coil, a loop and a branching structure on the same blueprint.](docs/assets/idea-spark.webp)
 
 A flat accuracy curve can hide both corrections and regressions. First measure how often each happens. If the goal is to build a method, ask what would allow a recurrent update to correct mistakes while preserving correct answers. Give independent authors the same problem and different starting assumptions.
 
