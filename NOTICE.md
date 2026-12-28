@@ -53,3 +53,7 @@ The short instructions, evidence matching, packet format and evaluation code are
 ## Distribution boundary
 
 The source repository contains the adapters, plugin metadata, local builder, optional workflow tools, tests, attribution and license texts. Building downloads selected files from fixed upstream commits. Installing the optional runtimes obtains separate upstream code, Python packages and web assets. Each retains its own terms. The components are independently usable. No improvement in research outcomes is claimed.
+
+## Offline replay data
+
+The optional [archive importer](evals/amlb.py) reads the [2021Q3 results](https://github.com/PGijsbers/amlb-results/blob/43a87ff4c44f847f5c785ca1c8714c8e9ddfb7f0/data/amlb_2021Q3.csv) from Gijsbers and colleagues. Please cite [AMLB, JMLR 2024](https://www.jmlr.org/papers/v25/22-0493.html) when using this example. Download the CSV separately. Forge supplies its own grouping, ranking and replay procedure. The example assesses selection among archived methods only.

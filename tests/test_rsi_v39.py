@@ -86,13 +86,21 @@ class RecursiveTests(unittest.TestCase):
     def propose(self, name, *args):
         return self.run_action("propose", name, "--lesson", self.lesson, *args)
 
-    def submit(self, name, win=True):
+    def submit(self, name, win=True, transfer=None):
         self.run_action("open", name, "--holdouts", self.vault)
         t = History(self.e).trials[name]
-        ids = {k: _arm_id(t[k]) for k in ("candidate", "control")}
+
+        def ids_for(p):
+            pair = (
+                t["transfer"]
+                if "transfer" in t and p.name.startswith("transfer-")
+                else t
+            )
+            return {k: _arm_id(pair[k]) for k in ("candidate", "control")}
+
         tasks = self.e / "trials" / name
         for p in tasks.iterdir():
-            for role, vid in ids.items():
+            for role, vid in ids_for(p).items():
                 arm = p / vid
                 shutil.copyfile(arm / "brief.md", arm / "sent.md")
                 (arm / "answer.md").write_text(
@@ -105,7 +113,12 @@ class RecursiveTests(unittest.TestCase):
             form = p / "assessment.json"
             record = json.loads(form.read_text())
             mapping = json.loads((p / "key.json").read_text())["mapping"]
-            winner = ids["candidate" if win else "control"]
+            vote = (
+                transfer
+                if transfer is not None and p.name.startswith("transfer-")
+                else win
+            )
+            winner = ids_for(p)["candidate" if vote else "control"]
             preferred = next(k for k, v in mapping.items() if v == winner)
             quotes = {k: (p / v / "answer.md").read_text() for k, v in mapping.items()}
             record.update(mechanisms="A,B", group_reason="Different operations.")
@@ -155,7 +168,7 @@ class RecursiveTests(unittest.TestCase):
         self.run_action("rollback", "--reason", "undo selector")
         status = self.run_action("status")
         self.assertEqual(status["policy"]["generation"], 0)
-        self.assertEqual(status["remaining"], 2)
+        self.assertEqual(status["remaining"], 1)
 
     def test_failed_meta_proposal_changes_the_next_update_rule(self):
         self.init()
@@ -167,10 +180,127 @@ class RecursiveTests(unittest.TestCase):
         b = self.matchup("meta2", "--auto")
         self.assertNotIn(b["candidate"], (a["candidate"], a["control"]))
         self.assertIn("meta1", b["policy"]["used"])
+        self.assertEqual(a["repair"], {"axis": "originality", "style": "derive"})
+        self.assertEqual(b["repair"], {"axis": "originality", "style": "invert"})
         self.assertTrue(b["policy"]["explore"][b["signal"]])
         proof = self.propose("proof", "--auto")
         self.assertEqual(proof["kind"], "researcher")
         self.assertEqual(proof["candidate"], b["candidate"])
+        self.assertEqual(proof["repair"], b["repair"])
+
+    def test_a_single_parent_win_is_insufficient(self):
+        self.init()
+        self.matchup("weak", win=False)
+        info = self.propose("meta", "--auto")
+        self.assertNotIn(
+            info["transfer"]["scaffold"], [info["control"], info["candidate"]]
+        )
+        self.submit("meta", transfer=False)
+        score = self.run_action("decide", "meta")["score"]
+        self.assertTrue(score["panels"]["primary"]["retain"])
+        self.assertTrue(score["panels"]["transfer"]["reverse"])
+        self.assertFalse(score["retain"] or score["reverse"])
+        self.assertEqual(self.run_action("status")["policy"]["generation"], 0)
+        self.assertEqual(self.step(), self.base)
+        self.assertEqual(self.propose("retry", "--auto")["repair"]["style"], "invert")
+        self.run_action("abandon", "retry", "--reason", "test")
+        with self.assertRaisesRegex(ValueError, "two unused batches"):
+            self.propose("short", "--meta")
+        self.assertEqual(self.run_action("status")["remaining"], 1)
+
+    def switch_project(self, label, overlap=None, live=False):
+        root = self.project.parent
+        self.project = root / label
+        self.e = self.project / "evolution"
+        self.vault = root / ("vault-" + label)
+        for i in range(4):
+            folder = self.vault / str(i)
+            folder.mkdir(parents=True)
+            for task in ("a", "b"):
+                (folder / f"{task}.md").write_text(f"{label} problem {i} {task}")
+        if overlap:
+            (self.vault / "3/a.md").write_text(overlap)
+        self.cli(
+            "init",
+            self.project,
+            "--workflow",
+            "architecture",
+            "--question",
+            "Different research problem " + label,
+        )
+        self.lesson = self.note(label + "-note")
+        self.init(live)
+
+    def test_transfer_tests_a_hypothesis_and_rechecks_source_withdrawal(self):
+        self.init()
+        self.matchup("weak", win=False)
+        original = self.matchup("policy", "--auto")
+        donor = self.project
+        self.switch_project("target", live=True)
+        base = self.step()
+        offer = self.matchup("challenge", "--from-project", donor)
+        self.assertEqual(offer["repair"], original["repair"])
+        self.assertTrue(offer["source_decision"])
+        self.assertEqual(offer["policy"]["used"], [])
+        self.assertEqual(self.step(), base)
+        self.matchup("own")
+        self.assertNotIn("Private development", self.step()["evolution"]["skill"])
+        self.cli("evolve", "rollback", donor, "--reason", "new evidence")
+        with self.assertRaisesRegex(ValueError, "active source"):
+            self.step()
+        self.run_action("rollback", "--reason", "withdraw child")
+        self.run_action("rollback", "--reason", "withdraw transferred rule")
+        self.assertEqual(self.step(), base)
+
+    def test_transfer_rejects_overlap_rehearsal_and_indirect_reuse(self):
+        (self.vault / "3/b.md").write_text("Private development evidence conflict-note")
+        self.init(False)
+        self.matchup("weak", win=False)
+        self.matchup("rule", "--auto")
+        original = self.project
+        self.switch_project("live", live=True)
+        with self.assertRaisesRegex(ValueError, "activation mode"):
+            self.propose("challenge", "--from-project", original)
+        self.switch_project("conflict")
+        with self.assertRaisesRegex(ValueError, "repeats a source question"):
+            self.propose("challenge", "--from-project", original)
+        self.switch_project("copy", "Private development evidence note")
+        with self.assertRaisesRegex(ValueError, "share a question"):
+            self.propose("challenge", "--from-project", original)
+        self.switch_project("bridge")
+        self.matchup("challenge", "--from-project", original)
+        bridge = self.project
+        self.switch_project("last", "Withheld  4 a")
+        with self.assertRaisesRegex(ValueError, "share a question"):
+            self.propose("challenge", "--from-project", bridge)
+        self.assertEqual(self.run_action("status")["remaining"], 4)
+
+    def test_secondary_skills_and_votes_are_dependencies(self):
+        self.init()
+        self.matchup("weak", win=False)
+        self.matchup("learn", "--meta")
+        self.matchup("use")
+        path = self.e / "versions/learn/transfer/candidate/SKILL.md"
+        body = path.read_bytes()
+        path.write_text("Replacement")
+        with self.assertRaisesRegex(ValueError, "skill changed"):
+            self.step()
+        path.write_bytes(body)
+        ballot = self.e / "trials/learn/transfer-a/assessment.json"
+        ballot.write_text(ballot.read_text() + " ")
+        with self.assertRaisesRegex(ValueError, "Evaluation changed"):
+            self.step()
+
+    def test_both_offspring_batches_checked_before_reveal(self):
+        self.init()
+        self.matchup("weak", win=False)
+        self.propose("meta", "--auto")
+        (self.vault / "2/a.md").write_text("Substituted question")
+        with self.assertRaisesRegex(ValueError, "commitment"):
+            self.run_action("open", "meta", "--holdouts", self.vault)
+        self.assertFalse((self.e / "trials/meta").exists())
+        self.run_action("abandon", "meta", "--reason", "mismatch")
+        self.assertEqual(self.run_action("status")["remaining"], 3)
 
     def test_new_spark_authors_receive_the_skill_privately(self):
         self.init()

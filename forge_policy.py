@@ -3,6 +3,58 @@
 from forge_comparison import AXES
 
 
+def next_edit(options, history):
+    """Prefer reliable revisions, with an untried option breaking a neutral tie."""
+
+    def rank(option):
+        outcomes = [value for edit, value in history if edit == option]
+        return (sum(outcomes) / (1 + len(outcomes)), not outcomes)
+
+    return max(options, key=rank)
+
+
+def replicated(first, second):
+    """A large win on one parent can never compensate for a miss on the other."""
+    return {
+        key: first[key]
+        and second[key]
+        and not (first["unresolved"] or second["unresolved"])
+        for key in ("retain", "reverse")
+    }
+
+
+def _repair(policy, signal, observations):
+    """Use scoped relative losses to propose an edit, without seeing answer text."""
+    history = list(policy.get("edits", {}).get(signal, []))
+    needs = dict(policy.get("needs", {}).get(signal, {}))
+    for trial, score, delta in observations:
+        edit = trial["candidate"].get("repair")
+        if edit:
+            history.append([edit["axis"], edit["style"], delta])
+        if score.get("regression"):
+            # A downstream report does not say which design axis failed.
+            continue
+        panels = score.get("panels", {"primary": score})
+        for axis in AXES:
+            # Each trial contributes at most one unit per axis, regardless of batch size.
+            shifts = [
+                p["balance"][axis] / len(p["creative_votes"]) for p in panels.values()
+            ]
+            needs[axis] = max(0, needs.get(axis, 0) - min(shifts))
+    repairs = dict(policy.get("repair", {}))
+    if any(needs.values()):
+        axis = max(
+            ("originality", "prediction", "importance", "feasibility"), key=needs.get
+        )
+        styles = [(style, reward) for a, style, reward in history if a == axis]
+        repairs[signal] = dict(axis=axis, style=next_edit(("derive", "invert"), styles))
+    return dict(
+        repair=repairs,
+        edits={**policy.get("edits", {}), signal: history},
+        needs={**policy.get("needs", {}), signal: needs},
+    )
+
+
 def select(policy, diagnosis, previous):
     """Prefer the diagnosis prior, adjusted only by evidence on this signal."""
     ranking = diagnosis["ranking"]
@@ -19,6 +71,7 @@ def adapt(policy, completed, signal):
     scores = dict(policy["credit"].get(signal, {}))
     explore = policy["explore"].get(signal, False)
     used = []
+    observations = []
     prior = set(policy["used"])
     for trial, result in completed:
         name = trial["name"]
@@ -30,6 +83,7 @@ def adapt(policy, completed, signal):
         delta = int(result["retain"]) - int(
             result["reverse"] or result.get("regression", False)
         )
+        observations.append((trial, result, delta))
         ops = [trial["candidate"]["operator"]]
         if trial["kind"] == "meta":
             # A failed update proposes switching how future mutations are chosen.
@@ -51,6 +105,7 @@ def adapt(policy, completed, signal):
         "credit": {**policy["credit"], signal: scores},
         "explore": {**policy["explore"], signal: explore},
         "used": [*policy["used"], *used],
+        **_repair(policy, signal, observations),
     }
 
 

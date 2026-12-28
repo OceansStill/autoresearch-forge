@@ -203,7 +203,37 @@ _CONSTRAINTS = (
 )
 
 
-def synthesize(operator: str, diagnosis: dict, parent: str, generation: int) -> dict:
+_REPAIRS = {
+    "originality": {
+        "derive": "Factor the closest known rule into primitive steps. Replace one dependency. "
+        "Derive a behavior no reordering or rescaling of the old steps can express.",
+        "invert": "Assume your proposal is a reparameterization of the nearest simple method. "
+        "Construct the mapping, then invent the smallest change that makes the mapping impossible.",
+    },
+    "prediction": {
+        "derive": "Derive a boundary where the proposal and a rival exchange order. "
+        "Work out a case on either side before choosing the experiment.",
+        "invert": "Start with an observation that would reverse your conclusion. "
+        "Work back to the smallest intervention that could cause it under only one account.",
+    },
+    "importance": {
+        "derive": "Trace a recurring failure to a consequential decision. "
+        "Derive the smallest change that alters the decision in two different settings.",
+        "invert": "Suppose the headline metric could improve while the problem remained. "
+        "Redefine the target around the missing effect and construct a rule for that effect.",
+    },
+    "feasibility": {
+        "derive": "Derive an in-place implementation from the available state. "
+        "Count operations and informative updates needed before the effect could appear.",
+        "invert": "Remove the most expensive resource. Derive a substitute from quantities "
+        "already computed and state the regime where the substitution breaks.",
+    },
+}
+
+
+def synthesize(
+    operator: str, diagnosis: dict, parent: str, generation: int, repair=None
+) -> dict:
     """Recompose from known primitives only. Never copy case text or parent prose."""
     if operator not in _MOVES or diagnosis.get("signal") not in _FOCUS:
         raise ValueError("Unknown proposal operator or diagnosis")
@@ -214,6 +244,9 @@ def synthesize(operator: str, diagnosis: dict, parent: str, generation: int) -> 
     headings = set(parent.splitlines())
     previous = next((m for m in _MOVES.values() if f"# {m.title}" in headings), None)
     constraint = _CONSTRAINTS[(generation - 1) % len(_CONSTRAINTS)]
+    if repair:
+        # Replace the exploration step instead of accumulating instructions each round.
+        constraint = _REPAIRS[repair["axis"]][repair["style"]]
     skills = [move.skill, "aris:formula-derivation"]
     combine = ""
     if previous:
@@ -236,6 +269,7 @@ simple control at equal cost, a distinguishing prediction and a condition under 
 Keep novelty and effectiveness open. Stop at the proposal.
 """
     return dict(
+        repair=repair,
         skill=body,
         skills=list(dict.fromkeys(skills)),
         reason=f"{focus.rationale} {move.title}.",

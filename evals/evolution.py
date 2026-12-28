@@ -16,7 +16,8 @@ def demo():
         root = Path(tmp).resolve()
         project, vault = root / "rehearsal", root / "questions"
         schedule = [False, False, True, False, True, True]
-        for index in range(len(schedule)):
+        batches = 9
+        for index in range(batches):
             batch = vault / str(index)
             batch.mkdir(parents=True)
             for task in ("a", "b"):
@@ -61,10 +62,15 @@ def demo():
             history = History(project / "evolution")
             assert not history.config["prospective"]
             trial = history.trials[name]
-            candidate = _arm_id(trial["candidate"])
             batch = history.root / "trials" / name
+
+            def panel(task):
+                return trial["transfer"] if task.name.startswith("transfer-") else trial
+
             for task in batch.iterdir():
-                for arm in (trial["control"], trial["candidate"]):
+                group = panel(task)
+                candidate = _arm_id(group["candidate"])
+                for arm in (group["control"], group["candidate"]):
                     folder = task / _arm_id(arm)
                     shutil.copyfile(folder / "brief.md", folder / "sent.md")
                     value = "Red" if folder.name == candidate else "Blue"
@@ -74,6 +80,7 @@ def demo():
             evolve("blind", name)
             # Only this disposable fixture sees the mapping before declaring a vote.
             for task in batch.iterdir():
+                candidate = _arm_id(panel(task)["candidate"])
                 key = json.loads((task / "key.json").read_text())["mapping"]
                 label = next(
                     k for k, v in key.items() if (v == candidate) == prefer_new
@@ -96,6 +103,8 @@ def demo():
                     layer=proposal["kind"],
                     control=proposal["control"],
                     candidate=proposal["candidate"],
+                    repair=proposal["repair"],
+                    transfer=proposal["transfer"],
                     retained=result["score"]["retain"],
                     selector_generation=state["policy"]["generation"],
                     researcher_generation=state["researcher_generation"],
@@ -109,7 +118,7 @@ def demo():
         return dict(
             software_fixture_only=True,
             scope="Scripted votes in rehearsal mode. No models, training or scientific results.",
-            tasks=len(schedule) * 2,
+            tasks=batches * 2,
             trials=log,
             restored_initial_pair=True,
         )

@@ -37,6 +37,7 @@ V35_GUIDE = "56ecb723a4b8d61717489a7e5b17100629c8da2389fd7fb9a9c749393da84813"
 V36_GUIDE = "267a3f0a9e65c0b27cb91359b1fc4b757e090ae11567a6c77dbfc3a72b19d1a8"
 V37_GUIDE = "9a4725700730caae3b9e57f1fc049d4bdce34fbbcd66dd976c5d9d0993dfbc9b"
 V38_GUIDE = "8464242e97c9ebab7235fbd82ce7ac497b3441bb2f1f93500ddfe63701a9f17f"
+V39_GUIDE = "c68002f1ef802b89c2abcaffe24308a66b0963eafe3ec55cea466b1011304c58"
 
 
 def dump(data):
@@ -270,6 +271,7 @@ def replan(project, plan, previous, marketplace):
             V36_GUIDE: "AGENTS.v3.6.md",
             V37_GUIDE: "AGENTS.v3.7.md",
             V38_GUIDE: "AGENTS.v3.8.md",
+            V39_GUIDE: "AGENTS.v3.9.md",
         }
         if stock in backups:
             add_role(project, marketplace)

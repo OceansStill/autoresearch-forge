@@ -3,7 +3,7 @@ message: Cite AutoResearch Forge for the Codex integration. Cite the original so
   for each framework used. See NOTICE.md and references.bib.
 title: AutoResearch Forge
 type: software
-version: 3.9.0
+version: 3.10.0
 authors:
 - name: OceansStill
   website: https://github.com/OceansStill
@@ -209,3 +209,27 @@ references:
   year: 2026
   doi: 10.48550/arXiv.2603.19461
   url: https://arxiv.org/abs/2603.19461
+- type: article
+  title: 'AMLB: an AutoML Benchmark'
+  authors:
+  - family-names: Gijsbers
+    given-names: Pieter
+  - family-names: Bueno
+    given-names: Marcos L. P.
+  - family-names: Coors
+    given-names: Stefan
+  - family-names: LeDell
+    given-names: Erin
+  - family-names: Poirier
+    given-names: Sébastien
+  - family-names: Thomas
+    given-names: Janek
+  - family-names: Bischl
+    given-names: Bernd
+  - family-names: Vanschoren
+    given-names: Joaquin
+  year: 2024
+  journal: Journal of Machine Learning Research
+  volume: 25
+  issue: 101
+  url: https://www.jmlr.org/papers/v25/22-0493.html

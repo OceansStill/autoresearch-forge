@@ -1,12 +1,12 @@
 # ![AutoResearch Forge](docs/assets/forge-banner.webp)
 
-**v3.9.0 · Choose skills for a research question and combine them across plugins in the same step.**
+**v3.10.0 · Choose skills for a research question and combine them across plugins in the same step.**
 
 [中文说明](README.zh-CN.md) · [Recursive improvement](#recursive-improvement) · [Idea Spark](#idea-spark) · [Forge Atlas](#forge-atlas) · [Workflow design sources](#workflow-design-sources) · [Research workflow](#research-workflow) · [Install](#build-and-install) · [Try a project](#try-a-project) · [Changes](CHANGELOG.md) · [Cite Forge](CITATION.cff) · [BibTeX](references.bib) · [Credits](NOTICE.md) · [Licensing](LICENSE.md)
 
 Suppose an optimizer wins early in training and falls behind later. What would distinguish a better update rule from a learning rate that simply suits the first few steps? Forge gives Codex tools to develop competing explanations, check related work, design a matched test and remember what the result actually showed.
 
-**New in v3.9**　[Bounded recursive improvement](#recursive-improvement) tests two questions. Does a new design skill produce better proposals? Can changing how Forge chooses the next skill help on fresh problems?
+**New in v3.10**　[Can a better way of designing skills transfer to a second problem?](#recursive-improvement) Test the same change on two different starting points. [Replay published results](docs/replay.md) to see when keeping a fixed method works just as well.
 
 ## Skill sources
 
@@ -101,33 +101,32 @@ flowchart TD
 
 ### Recursive improvement
 
-Suppose several proposals explain the observation, but none gives an implementable operation. Forge can compose a skill that asks the author to derive a missing intermediate quantity from two desired outputs. If that intervention loses, the next trial can compare ways of choosing a skill.
+Suppose the proposals keep rediscovering an existing rule. Forge can ask the author to factor that rule into steps and change one dependency. If the revised proposals still lose, it can try the reverse approach. Construct the mapping to the existing rule, then design an operation that makes that mapping impossible.
 
 ```mermaid
 flowchart TD
-    L["Selected Wiki evidence"] --> R["Current researcher"]
+    L["Wiki evidence and earlier reviews"] --> R["Current researcher"]
     R --> Q{"What should change?"}
-    Q -->|Design skill| A["Incumbent and candidate"]
-    Q -->|Selection policy| B["Two selectors each generate<br/>an offspring from the same parent"]
-    A --> T["Blind review on the same unused tasks"]
-    B --> T
-    T -->|Researcher wins| W["Retain local guidance and skill order"]
-    T -->|Selector wins| G["Change only the next selection policy"]
-    T -->|No win| K["Keep the incumbent and record the result"]
-    W --> R
-    G --> Q
+    Q -->|Skill| A["Compare the new and current skills<br/>on fresh questions"]
+    Q -->|Selector| B["Propose a local or borrowed selector"]
+    B --> C["Compare offspring on two parents<br/>One unused batch per parent"]
+    C -->|Both pairs win| G["Keep only the selector"]
+    G --> A
+    C -->|Otherwise| K["Keep the incumbent and record the result"]
+    A -->|Win| W["Use the local skill in prospective projects"]
+    A -->|No win| K
     K --> Q
-    W --> F["Track downstream evidence"]
-    F -->|Regression| U["Withdraw the change and its descendants"]
+    W --> F["Check later results and source decisions"]
+    F -->|Regression| U["Roll back affected versions"]
     U --> R
     classDef default fill:#E5F2FF,stroke:#339CFF,color:#155892,stroke-width:1px,rx:12px,ry:12px,font-size:13px
 ```
 
-Run `python3 -m evals.evolution` for six rounds and a rollback in a temporary project. The exercise uses scripted votes. Research benefits remain unmeasured.
+- `evolve propose --auto` chooses a change using checked outcomes. It can revise the design step that addresses originality, prediction, importance or feasibility. [Reviewed EvoScientist AutoSkills drafts](docs/autoskills.md) can also enter a local comparison.
+- `evolve propose --from-project` borrows a selector for the same diagnosis. Each selector generates a proposal skill for each starting point. Fresh authors answer the same questions within each pair. Both pairs must win their own blind comparisons. A proposed researcher then faces a separate comparison with the incumbent.
+- Rehearsal is the default. Only `evolve init --prospective` enables project-local guidance in `step proposal` and new nonhistorical Idea Spark author materials. The host coordinates authors and reviewers. Installed plugins and grading rules stay fixed.
 
-- `evolve propose --auto` uses checked outcomes to choose a layer. The built-in interventions target representation, mechanism construction, cross-field transfer, discriminating predictions and learning windows. You can also [try a reviewed EvoScientist AutoSkills draft](docs/autoskills.md).
-- Each trial fixes both versions before opening unused questions. Two fresh authors per question supply answers. Anonymous reviewers compare importance, originality, prediction and feasibility. A winning selector still needs a separate trial for the researcher it proposes.
-- Rehearsal is the default. Only `evolve init --prospective` enables local use in `step proposal` and new nonhistorical Idea Spark author materials. Installed plugins, permissions and grading rules stay fixed. The host coordinates authors and reviewers.
+**What we measured.** `python3 -m evals.evolution` checks six decisions on 18 scripted tasks and rolls back three changes. In a separate [replay of 104 published AutoML tasks](docs/replay.md), neither strategy change qualified. The retained rule and fixed baseline picked the same method on all 19 final task families. This leaves the effect on scientific creativity open.
 
 See [commands, selection criteria and rollback](docs/evolution.md).
 
@@ -347,7 +346,7 @@ python3 forge.py doctor ../architecture-study --stage design
 - Native skills belong to an authorized application session or campaign phase. The entrypoint identifies the host. Forge never launches a campaign to access an internal skill or synchronizes private histories. If the optional runtime is missing, follow the setup below or use `--use evidence=aris:research-lit` in this example.
 - Start `codex` in `../architecture-study` and try “Follow forge-plan.json for design only. Match training budgets and propose an ablation that distinguishes mechanisms. Stop before training.” The project ignores all files in Git by default. Review the actual contents before sharing.
 
-**Migrating an existing project.** `status` reads v2, v3.0, v3.1, v3.2, v3.3, v3.4, v3.5, v3.6, v3.7 and v3.8 projects. `replan PROJECT --workflow auto` adopts current defaults and backs up the original stock guide. Review local skill selections first. Custom v3 guides remain in place. Projects with a custom guide and no plan require a manual merge. New projects include the read-only ARIS fanout role.
+**Migrating an existing project.** `status` reads v2, v3.0, v3.1, v3.2, v3.3, v3.4, v3.5, v3.6, v3.7, v3.8 and v3.9 projects. Continue an existing evolution cohort on its original version. `replan PROJECT --workflow auto` adopts current defaults and backs up the original stock guide. Review local skill selections first. Custom v3 guides remain in place. Projects with a custom guide and no plan require a manual merge. New projects include the read-only ARIS fanout role.
 
 ## Runtime setup
 

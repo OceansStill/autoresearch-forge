@@ -1,5 +1,13 @@
 # AutoResearch Forge changes
 
+## 3.10.0
+
+- Use the weakest proposal criterion to change a design step. Try another way to derive the mechanism after a failed edit. The private author brief stays bounded.
+- Compare [selector changes](docs/evolution.md) on two parents and two disjoint batches. Reserve both together. Keep the incumbent on a split decision. Test a winning selector's proposed researcher separately.
+- Challenge a local selector with `evolve propose --from-project`. Recheck the source decision and question overlap across transfers. A withdrawal invalidates dependent guidance.
+- [Replay archived outcomes](docs/replay.md) without installing a policy. The public AMLB example retained the fixed baseline. The 19 final families all tied because the selected methods were identical.
+- Rebuild the marketplace. Catalog entries and upstream versions are unchanged. Stock v3.9 guides receive a backup on replanning. Continue existing evolution cohorts on their original checkout.
+
 ## 3.9.0
 
 - Introduce [bounded recursive improvement](docs/evolution.md) for the proposal step. Compose a project-local skill and reorder registered skills from selected Wiki observations.

@@ -14,7 +14,7 @@ import unicodedata
 import forge_evo_review as review
 from forge_evidence import _digest, _events, _inside, _sha, Sources
 from forge_plan import binding, validate_plan
-from forge_policy import adapt, judge, select
+from forge_policy import adapt, judge, replicated, select
 from forge_registry import VERSION
 
 DIRECTORY = "evolution"
@@ -43,27 +43,42 @@ def _task(text):
     )
 
 
-def _disjoint(h, files, body=""):
-    """Keep exact development materials out of evaluation, including copied notes."""
-    tasks = [t for b in h.config["batches"] for t in b["tasks"].values()]
-    reserved = {t["question"] for t in tasks}
-    if body and _question(body) in reserved:
-        raise ValueError("A draft repeats a holdout")
+def _development(project, files, limit):
     for name, digest in files.items():
         if digest is None:
             continue
-        path = _inside(h.root.parent, name)
+        path = _inside(project, name)
         if Path(name).parts[0] == DIRECTORY:
             raise ValueError("Keep evaluation artifacts out of development lessons")
         # Skip large binary artifacts while still checking every task-sized file.
-        if path.stat().st_size > max(1048576, max(t["size"] for t in tasks)):
+        if path.stat().st_size > limit:
             continue
         try:
             text = path.read_bytes().decode("utf-8")
         except UnicodeDecodeError:
             continue
-        if text.strip() and _question(text) in reserved:
-            raise ValueError("A lesson source repeats a holdout")
+        if text.strip():
+            yield _question(text)
+
+
+def _limit(h):
+    return max(
+        1048576,
+        max(t["size"] for b in h.config["batches"] for t in b["tasks"].values()),
+    )
+
+
+def _disjoint(h, files, body=""):
+    """Keep exact development materials out of evaluation, including copied notes."""
+    reserved = {t["question"] for b in h.config["batches"] for t in b["tasks"].values()}
+    for name in h.active:
+        origin = h.trials[name].get("origin")
+        if origin:
+            reserved.update(origin["questions"])
+    if body and _question(body) in reserved:
+        raise ValueError("A draft repeats a holdout")
+    if not reserved.isdisjoint(_development(h.root.parent, files, _limit(h))):
+        raise ValueError("A lesson source repeats a holdout")
 
 
 def _vault(project, path):
@@ -175,7 +190,10 @@ def _journal(root):
 class History:
     """Reconstruct the two active versions. Undo restores the whole prior pair."""
 
-    def __init__(self, root):
+    def __init__(self, root, ancestors=()):
+        if root in ancestors:
+            raise ValueError("A selector cannot depend on its own project")
+        self.lineage = (*ancestors, root)
         self.root = root
         self.entries = _journal(root)
         self.config = self.entries[0]
@@ -217,6 +235,7 @@ class History:
             else:
                 raise ValueError("Unknown evolution event")
         self.researcher = self.config["base"]
+        self.spent = sum(1 + ("transfer" in t) for t in self.trials.values())
         self.policy = BASE_POLICY
         for name in self.active:
             trial = self.trials[name]
@@ -228,7 +247,7 @@ class History:
     def append(self, action, name, **kwargs):
         return _append(self.root / "events", self.entries, action, name=name, **kwargs)
 
-    def verify(self, pending=False):
+    def verify(self, pending=False, through=None):
         cfg = self.config
         project = self.root.parent
         if cfg["protocol"] != _protocol() or cfg["version"] != VERSION:
@@ -239,6 +258,8 @@ class History:
             Sources(project).add(f, expected)
         for name in self.active:
             self.check(name)
+            if name == through:
+                break
         if pending and self.pending:
             self.check(self.pending)
 
@@ -255,6 +276,14 @@ class History:
             if trial["kind"] == "meta":
                 for dependency in trial["policy"]["used"]:
                     self.check(dependency)
+                if trial.get("origin"):
+                    source = trial["origin"]
+                    signal = trial["diagnosis"]["signal"]
+                    _, witness = _borrow(
+                        self, Path(source["project"]), signal, source["trial"]
+                    )
+                    if witness != source:
+                        raise ValueError("Source selector or its evidence changed")
             if name in self.decisions:
                 rows, score = _evaluate(self, trial)
                 saved = self.decisions[name]
@@ -291,6 +320,62 @@ class History:
                 # against this operation without awarding its rival a win.
                 score = dict(score, retain=False, regression=True)
             yield trial, score
+
+
+def _questions(history):
+    return {_question(_text(history.root.parent / "question.md"))} | {
+        t["question"] for b in history.config["batches"] for t in b["tasks"].values()
+    }
+
+
+def _borrow(h, project, signal, selected=None):
+    """Copy a tested edit hypothesis. All promotion evidence stays local."""
+    project = project.expanduser().resolve()
+    other = History(_inside(project, DIRECTORY), h.lineage)
+    for key in ("model", "max_words", "prospective"):
+        if h.config[key] != other.config[key]:
+            raise ValueError(
+                "Match source and target model, answer budget and activation mode"
+            )
+    choices = [
+        n
+        for n in other.active
+        if other.trials[n]["kind"] == "meta"
+        and other.trials[n]["diagnosis"]["signal"] == signal
+    ]
+    if not choices or (selected is not None and selected not in choices):
+        raise ValueError("Need an active source selector for this diagnosis")
+    name = selected or choices[-1]
+    other.verify(through=name)
+    # Keep even unused source holdouts disjoint. Propagate only their normalized
+    # digests down a lineage, so an indirect transfer cannot reuse an old question.
+    seen = _questions(other)
+    materials = set()
+    for key in other.checked:
+        trial = other.trials[key]
+        if trial.get("origin"):
+            seen.update(trial["origin"]["questions"])
+            materials.update(trial["origin"]["materials"])
+        materials.update(_development(project, trial["diagnosis"]["files"], _limit(h)))
+    if _questions(h) & (seen | materials):
+        raise ValueError("Source and target projects share a question or holdout")
+    witness = dict(
+        project=str(project),
+        trial=name,
+        decision=other.decisions[name]["id"],
+        questions=sorted(seen),
+        materials=sorted(materials),
+    )
+    proposed = deepcopy(h.policy)
+    proposed["generation"] += 1
+    imported = other.trials[name]["policy"]
+    for key in ("credit", "explore", "repair"):
+        target = proposed.setdefault(key, {})
+        if signal in imported.get(key, {}):
+            target[signal] = imported[key][signal]
+        else:
+            target.pop(signal, None)
+    return proposed, witness
 
 
 def _initialize(project, root, args):
@@ -345,18 +430,30 @@ def _card(arm):
     )
 
 
+def _panels(trial):
+    yield "primary", trial
+    if "transfer" in trial:
+        yield "transfer", trial["transfer"]
+
+
+def _cards(trial):
+    for label, panel in _panels(trial):
+        for role in ("control", "candidate"):
+            if panel[role]["skill"]:
+                key = role if label == "primary" else f"{label}/{role}"
+                yield key, _card(panel[role])
+
+
 def _verify_trial(root, trial):
     from forge_mutation import diagnose
 
     diagnosis = trial["diagnosis"]
     if diagnose(root.parent, diagnosis["lessons"]) != diagnosis:
         raise ValueError("Diagnosis changed. Recheck lessons and audits.")
-    for role in ("control", "candidate"):
-        arm = trial[role]
-        if arm["skill"]:
-            path = _inside(root, Path("versions") / trial["name"] / role / "SKILL.md")
-            if _text(path) != _card(arm):
-                raise ValueError("Researcher skill changed after proposal")
+    for key, body in _cards(trial):
+        path = _inside(root, Path("versions") / trial["name"] / key / "SKILL.md")
+        if _text(path) != body:
+            raise ValueError("Researcher skill changed after proposal")
     if trial.get("autoskills"):
         from forge_autoskills import reviewed
 
@@ -370,15 +467,22 @@ def _propose(h, args, registry):
     name = args.name
     if h.pending or name in h.trials or not LABEL.fullmatch(name):
         raise ValueError("Finish the pending trial and choose a new short trial name")
-    if len(h.trials) >= len(h.config["batches"]):
+    if h.spent >= len(h.config["batches"]):
         raise ValueError("No unused batch in this cohort")
     diagnosis = diagnose(h.root.parent, args.lesson)
     parent = h.researcher
     gen = parent["generation"] + 1
 
-    def child(policy):
-        op = select(policy, diagnosis, parent["operator"])
-        change = synthesize(op, diagnosis, parent["skill"], gen)
+    def child(policy, source=parent):
+        op = select(policy, diagnosis, source["operator"])
+        generation = source["generation"] + 1
+        change = synthesize(
+            op,
+            diagnosis,
+            source["skill"],
+            generation,
+            policy.get("repair", {}).get(signal),
+        )
         for key in change["skills"]:
             if key not in registry or registry[key]["kind"] != "codex":
                 raise ValueError(f"Expected a registered Codex skill for {key}")
@@ -386,14 +490,17 @@ def _propose(h, args, registry):
         change["skills"] = lead + [
             s for s in h.config["base"]["skills"] if s["id"] not in change["skills"]
         ]
-        return dict(change, operator=op, generation=gen)
+        return dict(change, operator=op, generation=generation)
 
     policy = h.policy
     control = parent
     signal = diagnosis["signal"]
     evidence = list(h.eligible(signal)) if args.meta or args.auto else []
-    test_policy = args.meta or bool(
-        args.auto and evidence and not evidence[-1][1]["retain"]
+    origin = None
+    test_policy = (
+        args.meta
+        or args.from_project is not None
+        or bool(args.auto and evidence and not evidence[-1][1]["retain"])
     )
     if args.autoskills:
         from forge_autoskills import reviewed
@@ -408,7 +515,18 @@ def _propose(h, args, registry):
             prediction="Improve the paired creative vote without sacrificing another criterion.",
         )
     elif test_policy:
-        policy = adapt(policy, evidence, signal)
+        if args.from_project is not None:
+            policy, origin = _borrow(h, args.from_project, signal)
+            source_questions = set(origin["questions"])
+            for record in [diagnosis, *(h.trials[n]["diagnosis"] for n in h.checked)]:
+                if not source_questions.isdisjoint(
+                    _development(h.root.parent, record["files"], _limit(h))
+                ):
+                    raise ValueError(
+                        "Target development evidence repeats a source question"
+                    )
+        else:
+            policy = adapt(policy, evidence, signal)
         control = child(h.policy)
         candidate = child(policy)
     else:
@@ -428,17 +546,45 @@ def _propose(h, args, registry):
         control=control,
         candidate=candidate,
         policy=policy,
-        batch=len(h.trials),
+        origin=origin,
+        batch=h.spent,
     )
+    if test_policy:
+        if h.spent + 1 >= len(h.config["batches"]):
+            raise ValueError(
+                "A selector comparison needs two unused batches. No batch spent."
+            )
+        # The second pair must extend a different, shared scaffold. Use the
+        # diagnosis order alone, before either batch is opened or judged.
+        occupied = {arm["operator"] for arm in (parent, control, candidate)}
+        primary_ids = {_arm_id(arm) for arm in (candidate, control)}
+        for op in diagnosis["ranking"]:
+            if op in occupied:
+                continue
+            scaffold = dict(
+                synthesize(op, diagnosis, parent["skill"], gen),
+                operator=op,
+                generation=gen,
+            )
+            old, new = child(h.policy, scaffold), child(policy, scaffold)
+            ids = {_arm_id(old), _arm_id(new)}
+            if len(ids) == 2 and ids.isdisjoint(primary_ids):
+                trial["transfer"] = dict(
+                    batch=h.spent + 1, scaffold=op, candidate=new, control=old
+                )
+                break
+        else:
+            raise ValueError("No distinct second offspring pair. No batch spent.")
+        for arm in (old, new):
+            _disjoint(h, {}, arm["skill"])
     path = _inside(h.root, Path("versions") / name)
     if path.exists():
         raise ValueError("Preserving existing version material")
     with TemporaryDirectory(dir=h.root) as tmp:
-        for side in ("control", "candidate"):
-            if trial[side]["skill"]:
-                slot = Path(tmp) / side
-                slot.mkdir()
-                (slot / "SKILL.md").write_bytes(_card(trial[side]).encode())
+        for side, body in _cards(trial):
+            slot = Path(tmp) / side
+            slot.mkdir(parents=True)
+            (slot / "SKILL.md").write_bytes(body.encode())
         path.parent.mkdir(exist_ok=True)
         Path(tmp).rename(path)
     h.append("propose", name, trial=trial)
@@ -449,6 +595,17 @@ def _propose(h, args, registry):
         rationale=diagnosis["rationale"],
         control=control["operator"],
         candidate=candidate["operator"],
+        repair=candidate.get("repair"),
+        source_decision=origin["decision"] if origin else None,
+        transfer=(
+            dict(
+                scaffold=trial["transfer"]["scaffold"],
+                control=old["operator"],
+                candidate=new["operator"],
+            )
+            if test_policy
+            else None
+        ),
         prediction=(
             "With the same parent and budget, the revised selector should improve "
             "its offspring's originality or distinguishing prediction without an aggregate regression."
@@ -488,40 +645,44 @@ def _assignment(h, trial, task):
     return common, briefs
 
 
-def _batch(h, trial):
-    return h.config["batches"][trial["batch"]]
+def _assignments(h, trial):
+    for label, panel in _panels(trial):
+        batch = h.config["batches"][panel["batch"]]
+        for key, expected in batch["tasks"].items():
+            name = f"{label}-{key}" if "transfer" in trial else key
+            yield name, panel, expected, Path(batch["batch"]) / (key + ".md")
 
 
 def _tasks(h, trial):
     folder = _inside(h.root, Path("trials") / trial["name"])
-    for key, expected in _batch(h, trial)["tasks"].items():
-        task = _inside(folder, key)
+    for name, panel, expected, _ in _assignments(h, trial):
+        task = _inside(folder, name)
         text = _text(task / "task.md")
         if _task(text) != expected:
             raise ValueError("Holdout changed after opening")
-        yield task, *_assignment(h, trial, text)
+        yield task, *_assignment(h, panel, text)
 
 
 def _open(h, trial, vault):
     name = trial["name"]
-    batch = _batch(h, trial)
-    source = _inside(_vault(h.root.parent, vault), batch["batch"])
+    source = _vault(h.root.parent, vault)
+    assignments = list(_assignments(h, trial))
     folder = _inside(h.root, Path("trials") / name)
     if folder.exists() or name in h.opened:
         raise ValueError("This trial already has a task directory")
     with TemporaryDirectory(dir=h.root) as tmp:
-        for key, expected in batch["tasks"].items():
-            text = _text(_inside(source, key + ".md"))
+        for key, panel, expected, path in assignments:
+            text = _text(_inside(source, path))
             if _task(text) != expected:
                 raise ValueError("The holdout differs from its original commitment")
             task = Path(tmp) / key
-            review.prepare(task, *_assignment(h, trial, text))
+            review.prepare(task, *_assignment(h, panel, text))
             (task / "task.md").write_bytes(text.encode())
         folder.parent.mkdir(exist_ok=True)
         Path(tmp).rename(folder)
     h.append("open", name)
     return dict(
-        tasks=list(batch["tasks"]),
+        tasks=[a[0] for a in assignments],
         location=f"evolution/trials/{name}",
         instructions="Give each fresh author only their brief.md. Save sent.md and answer.md in that arm.",
     )
@@ -559,7 +720,20 @@ def _evaluate(h, trial):
         task.name: review.result(task, common, briefs, h.config["max_words"])
         for task, common, briefs in _tasks(h, trial)
     }
-    return rows, judge(rows, _arm_id(trial["candidate"]), _arm_id(trial["control"]))
+    if "transfer" not in trial:
+        return rows, judge(rows, _arm_id(trial["candidate"]), _arm_id(trial["control"]))
+    panels = {}
+    for label, panel in _panels(trial):
+        group = {key: row for key, row in rows.items() if key.startswith(label + "-")}
+        panels[label] = judge(
+            group, _arm_id(panel["candidate"]), _arm_id(panel["control"])
+        )
+    return rows, dict(
+        **replicated(panels["primary"], panels["transfer"]),
+        panels=panels,
+        unresolved=[task for p in panels.values() for task in p["unresolved"]],
+        metric="Both offspring pairs must pass independently. Proposal reviews only.",
+    )
 
 
 def _status(h):
@@ -572,7 +746,7 @@ def _status(h):
         mode="prospective" if h.config["prospective"] else "rehearsal",
         active=h.active,
         pending=h.pending,
-        remaining=len(h.config["batches"]) - len(h.trials),
+        remaining=len(h.config["batches"]) - h.spent,
         researcher_generation=h.researcher["generation"],
         researcher=_arm_id(h.researcher),
         operator=h.researcher["operator"],
@@ -583,6 +757,9 @@ def _status(h):
                 name=n,
                 kind=t["kind"],
                 candidate=t["candidate"]["operator"],
+                repair=t["candidate"].get("repair"),
+                transfer_scaffold=t.get("transfer", {}).get("scaffold"),
+                source_decision=t["origin"]["decision"] if t.get("origin") else None,
                 stage=(
                     "decided"
                     if n in h.decisions
@@ -778,11 +955,14 @@ def _run(h, args):
 
 
 def register(commands, registry_at):
+    import forge_replay
+
     main = commands.add_parser(
         "evolve",
         help="Compare and roll back project-local researchers and their generators",
     )
     actions = main.add_subparsers(dest="action", required=True)
+    forge_replay.register(actions)
     for name, help_text in (
         ("init", "Commit to external holdouts, model, budget and activation scope"),
         ("status", "Inspect researcher, generator, judgments and withdrawals"),
@@ -832,6 +1012,11 @@ def register(commands, registry_at):
                 "--meta",
                 action="store_true",
                 help="Compare offspring from incumbent and learned policies",
+            )
+            pick.add_argument(
+                "--from-project",
+                type=Path,
+                help="Challenge the current generator with a retained selector from another project",
             )
             pick.add_argument(
                 "--autoskills",

@@ -1,6 +1,6 @@
 # Bounded recursive improvement
 
-Suppose several proposals explain an observation but leave the new computation unspecified. Forge can generate a local skill that asks its author to derive a missing intermediate quantity. If that intervention loses on new questions, a second contest tests a change in **how Forge chooses interventions**. Both selectors start with the same researcher. Their offspring answer the same new questions. A selector win changes future proposals. Its offspring must still beat the incumbent researcher on another batch.
+Suppose several proposals explain an observation but leave the new computation unspecified. Forge can generate a local skill that asks its author to derive a missing intermediate quantity. If that intervention loses on new questions, a second contest tests a change in **how Forge chooses interventions**. Both selectors extend the same current researcher, then each extends a second shared design. Each pair faces its own unused questions. Winning both comparisons changes how Forge proposes the next skill. Its offspring must still beat the incumbent researcher on another batch.
 
 ## Run the software rehearsal
 
@@ -10,19 +10,25 @@ After [building the marketplace](../README.md#build-and-install), run from the c
 python3 -m evals.evolution
 ```
 
-The rehearsal creates and removes a temporary project. Six scripted decisions across twelve fixture tasks exercise two updates of the selector, one researcher change and three rollbacks. The votes are invented. This checks state transitions and provides no estimate of research quality.
+The rehearsal creates and removes a temporary project. Six scripted decisions across 18 fixture tasks exercise two updates of the selector, one researcher change and three rollbacks. The votes are invented. This checks state transitions and provides no estimate of research quality.
 
 ## What can change
 
 | Layer | What Forge changes | What a win retains |
 | --- | --- | --- |
 | Researcher | A local `SKILL.md` and ordered proposal skills, composed from Wiki evidence or a [reviewed AutoSkills draft](autoskills.md) | The proposal guidance and skill order for this project |
-| Generator | The mapping from a diagnosed difficulty to a design intervention | Only the generator policy, tested through two offspring |
-| Feedback on the generator | How the next generator candidate uses results of earlier generator contests | A preference for scored interventions or for trying unused ones, subject to the same independent test |
+| Generator | The mapping from a diagnosed difficulty to a design intervention | Only the generator policy, tested through two pairs of offspring |
+| Feedback on the generator | How the next generator candidate uses results of earlier generator contests | A choice of what to repair, how to derive it and when to try unused interventions |
 
 The [mutation library](../forge_mutation.py) can construct an intermediate quantity, recode the state, transfer a relation from another field, derive an operation from a separating prediction or trace delayed learning. A new draft can reuse a recognized parent's design move. It keeps the base proposal skills and leads with the selected skills. A prior observation motivates a design hypothesis. It cannot establish that this hypothesis is correct.
 
-The [selector](../forge_policy.py) stores separate credits for each diagnosis. Start with the diagnosis order. Skip the immediately preceding operation. A win moves an operation up two ranking positions, a decisive loss down two. A tie has zero credit. A selector contest compares two offspring, so a decisive result also updates the opposing operation. A failed selector change proposes switching between ranking by credit and preferring interventions with no trials. A researcher tie can also motivate trying an untested operation. These changes remain candidates until tested. Reusing an unchanged policy that produces an identical offspring consumes no batch.
+The [selector](../forge_policy.py) stores separate credits for each diagnosis. Start with the diagnosis order. Skip the immediately preceding operation. A win moves an operation up two ranking positions, a decisive loss down two. A tie has zero credit. A decisive selector result also updates the opposing primary operation. A failed selector change proposes switching between ranking by credit and preferring interventions with no trials. A researcher tie can also motivate trying an untested operation. These changes remain candidates until tested. Reusing an unchanged policy that produces an identical offspring consumes no batch.
+
+### Learning which design step to change
+
+A failed mechanism may be original but make the same prediction as its rival. Forge can ask for a boundary where their predictions exchange order. If that approach fails, it can work backward from an observation that would reverse the conclusion. Other edits address a missing consequence, a disguised old method or a learning window. Each edit replaces the exploratory instruction. It never appends an entire old conversation.
+
+For each diagnosis, an axis accumulates a deficit when it loses votes. The increment is the negative of the weaker panel's vote margin divided by its task count, with accumulated deficits floored at zero. An unresolved vote contributes nothing. A downstream regression does not identify an axis. Forge targets the largest deficit, breaking equal deficits in the order originality, prediction, importance and feasibility. It compares direct and inverse derivations by their earlier net wins divided by one plus the number of trials, preferring an untried option on a tie. A trial changes several things at once, so this heuristic proposes a change without identifying the cause of a loss.
 
 The operator library, credit update code, grader, permissions, original plan and installed plugins stay fixed. The recursion is limited to the recorded policy and skill composition. Forge cannot rewrite the Python evaluator, train itself or install an upstream plugin through this interface.
 
@@ -43,6 +49,9 @@ holdouts/
   03/
     e.md
     f.md
+  04/
+    g.md
+    h.md
 ```
 
 ```bash
@@ -58,7 +67,7 @@ Initialization reads the tasks to record their hashes. The project stores the ma
 
 ## Propose and compare
 
-Set `lesson` to the selected local ID. Repeat `--lesson` to supply more than one observation. Each new name reserves the next batch, even if the trial is abandoned.
+Set `lesson` to the selected local ID. Repeat `--lesson` to supply more than one observation. A researcher trial reserves one batch. A selector trial reserves the next two together. Abandonment never refunds either. For an initial researcher, a selector and a separate confirmation of the next researcher, plan for at least four batches.
 
 ```bash
 python3 forge.py evolve propose "$p" r1 --lesson "$lesson" --auto
@@ -67,7 +76,9 @@ python3 forge.py evolve open "$p" r1 --holdouts "$vault"
 
 - `--auto` proposes a researcher first. After a resolved non-win or a recorded regression for the same diagnosis, it proposes a generator comparison. A retained generator can then choose the next researcher. Unresolved votes and stale independent trials earn no credit.
 - Without a switch, test a researcher directly. `--meta` specifically requests a generator comparison. It needs relevant prior outcomes and different offspring. `--autoskills NAME` uses a separately staged local draft. Those trials are outside the credit model for built-in operators.
-- Inspect the proposal in `evolution/versions/r1/candidate/SKILL.md`. The trial journal records the source, policy, parent versions and expected change. Do not edit an arm after reservation.
+- Inspect the proposal in `evolution/versions/r1/candidate/SKILL.md`. For a selector, the second pair is under `evolution/versions/r1/transfer/`. The trial journal records the source, policy, parent versions and expected change. Do not edit an arm after reservation.
+
+For a selector comparison, Forge finds a shared alternative starting point using the first eligible move in diagnosis order outside the parent and primary moves. Both selectors extend that same design. Their four generated skills must be distinct. A duplicate pair or insufficient batches stops the proposal before any question is released. The `primary-` and `transfer-` task directories identify the two comparisons. All four skills are fixed before either group opens.
 
 For each task in `evolution/trials/r1/`, there are two version directories. Deliver **only** that author's `brief.md` in a fresh context. Capture the actual dispatched text as `sent.md` in the same directory and save the unsigned response as `answer.md`. Use the same model, effort and response limit. The authors work offline with supplied instructions. Do not let either author inspect the other arm or submit scores. The briefs test guidance and skill order. No native framework is launched.
 
@@ -83,9 +94,24 @@ python3 forge.py evolve status "$p"
 python3 forge.py step "$p" proposal --json
 ```
 
-The challenger must win the combined originality and prediction vote on a strict majority of tasks. A split vote on these two criteria counts as zero. No axis may have more losses than wins across the batch. Unknown mechanism identity or any `none` blocks retention and credit. This provisional decision rule carries no statistical significance guarantee. Use a new name and new questions for the next round.
+The challenger must win the combined originality and prediction vote on a strict majority of tasks. A split vote on these two criteria counts as zero. No axis may have more losses than wins across the batch. Unknown mechanism identity or any `none` blocks retention and credit. For selectors, `score.panels` reports each comparison independently. Both must pass. A split preserves the incumbent. This provisional decision rule carries no statistical significance guarantee. Use a new name and new questions for the next round.
 
 The CLI checks dispatched bytes, answer lengths in whitespace-delimited words, packet hashes, labels, quotes, ballots and prior evidence. It cannot verify author identity, tool use, actual token spend, independence, honesty of judgments or novelty. Use a separate evaluator and retain independent copies of the manifest and judgments. The local journal detects accidental changes, but a user with full write access could recreate it.
+
+## Borrow a selector from another project
+
+Suppose a project on forecasting found a better way to construct separating predictions. Try that approach on a different project with the same diagnosed difficulty.
+
+```bash
+python3 forge.py evolve propose "$p" external --lesson "$lesson" --from-project ../forecasting
+python3 forge.py evolve open "$p" external --holdouts "$vault"
+```
+
+Use the same blind and decision commands with `external`. The two projects must use the same mode, model label and answer budget. The most recent active source selector matching the diagnosis supplies a candidate ranking, exploration preference and design edit. No answers, essays or votes are copied into author briefs. The target still tests both pairs locally. If it retains the selector, run a separate researcher comparison on fresh questions.
+
+The local journal records the source path, decision ID and question digests. Keep the source available. The check follows earlier transfers, revalidates supporting evidence and rejects overlapping normalized questions, including unused source questions. A source withdrawal blocks dependent guidance at the next verification. Use `evolve status` and roll back dependent changes newest first. This check cannot detect paraphrases. Review the actual domain separation independently.
+
+A [matched archive replay](replay.md) runs outside project journals. It cannot activate a researcher or supply an eligible source selector.
 
 ## Apply, follow up and restore
 

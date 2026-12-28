@@ -20,7 +20,7 @@ At directions and decision, use the suggested questions to explore a rival cause
 
 ## Handoffs
 
-For an existing evolution trial, use `evolve status PROJECT` to check the researcher and its selector. `step PROJECT proposal` shows any retained local guidance. Keep author materials, identities and evaluation tasks separate. A blind win is provisional. Record downstream evidence separately. Start new trials only within the user's scope. Leave installed skills and evaluation rules unchanged.
+For an existing evolution trial, use `evolve status PROJECT` to check the researcher and its selector. `step PROJECT proposal` shows any retained local guidance. Keep author materials, identities and evaluation tasks separate. Test a selector on both parents with separate unused batches. Test its proposed researcher on another batch. A borrowed selector needs the same local comparisons. Recheck the source before using a descendant. A blind win is provisional. Record downstream evidence separately. An archive replay evaluates method selection only. Start new trials only within the user's scope. Leave installed skills and evaluation rules unchanged.
 
 Use the selected output only. Link supporting files. For competing mechanisms, compare the operation, assumption, distinctive prediction and learning window side by side. Use `step PROJECT STAGE --candidate NAME` for a named branch and follow its printed paths. Revisit an older branch when new evidence distinguishes it. Keep shared reading notes separate from measured results.
 
