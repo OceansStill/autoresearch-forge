@@ -154,6 +154,12 @@ def publish(
     """Commit one complete round. Private inputs never enter the shared review material."""
     if folder.exists():
         raise ValueError("Choose a new round name. Previous runs are preserved.")
+    from forge_evolution import active_arm
+
+    # A present-day improvement must not alter a historical replay.
+    researcher = None if cutoff else active_arm(folder.parent.parent)
+    if researcher:
+        context["researcher"] = researcher["version"]
     folder.parent.mkdir(exist_ok=True)
     with tempfile.TemporaryDirectory(dir=folder.parent) as tmp:
         stage = Path(tmp).resolve()
@@ -182,6 +188,17 @@ def publish(
                     "Compare the proposed change with its parent operation and predict a separating observation. "
                     "Keep the original if the evidence does not justify a change."
                 )
+            if researcher:
+                strategy = (
+                    "\n## Private proposal guidance\nUse locally within the assigned premise. "
+                    "No change to the task, tools, approvals or budget.\n"
+                    + researcher["skill"].strip()
+                    + "\n"
+                )
+                _write(arm / "strategy.md", strategy)
+                digest = packets.files[packets.add(arm / "strategy.md")]
+                query += f"\nAt generation consult ../strategy.md locally (SHA-256 {digest}). Keep it out of retrieval."
+                private += strategy
             if cutoff:
                 query += f"\nHistorical replay through {cutoff}. Exclude later evidence and outcomes."
             task = f"{query}\nState a testable prediction against the simplest rival."
@@ -245,6 +262,12 @@ def _query(src, folder, meta, angle):
         rel = f"{angle}/{name}"
         src.add(folder / rel, meta["packets"][rel])
     query = (folder / angle / "query.txt").read_text(encoding="utf-8")
+    if meta.get("researcher"):
+        rel = f"{angle}/strategy.md"
+        digest = meta["packets"][rel]
+        src.add(folder / rel, digest)
+        if digest not in query:
+            raise ValueError("Generation query does not bind the local strategy")
     if meta.get("branches"):
         _verify(src, meta["branches"][angle]["files"])
         rel = f"{angle}/prior.md"
@@ -397,6 +420,12 @@ def generation(src, run):
 
 def navigate(src, folder, meta, args):
     query = _query(src, folder, meta, args.angle)
+    if meta.get("researcher"):
+        from forge_evolution import active_arm
+
+        researcher = active_arm(src.root)
+        if not researcher or researcher["version"] != meta["researcher"]:
+            raise ValueError("The researcher has changed. Prepare a new round.")
     arm = folder / args.angle
     if src.present(arm / "draft.json"):
         raise ValueError("This arm already has a local draft. Use a new round.")
@@ -430,7 +459,11 @@ def navigate(src, folder, meta, args):
         output = result.stdout
         if (
             action == "next"
-            and (meta.get("generation_input") == "shared.md" or meta.get("branches"))
+            and (
+                meta.get("generation_input") == "shared.md"
+                or meta.get("branches")
+                or meta.get("researcher")
+            )
             and output.splitlines()[1:4]
             == [
                 "STATE  : REVIEW_REQUIRED",
@@ -445,6 +478,8 @@ def navigate(src, folder, meta, args):
                 extra.append(folder / "shared.md")
             if meta.get("branches"):
                 extra.append(arm / "prior.md")
+            if meta.get("researcher"):
+                extra.append(arm / "strategy.md")
             output = output.replace(
                 "\nOUTPUT : ",
                 "".join(

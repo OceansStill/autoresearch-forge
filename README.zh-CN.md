@@ -1,12 +1,12 @@
 # ![AutoResearch Forge](docs/assets/forge-banner.webp)
 
-**v3.8.0 · 按研究问题挑选技能，把不同插件的技能组合在同一步。**
+**v3.9.0 · 按研究问题挑选技能，把不同插件的技能组合在同一步。**
 
-[English](README.md) · [Idea Spark](#idea-spark) · [Forge Atlas](#forge-atlas) · [工作流设计来源](#工作流设计来源) · [科研工作流](#科研工作流) · [构建和安装](#构建和安装) · [试用项目](#试用一个研究项目) · [更新记录](CHANGELOG.md) · [引用 Forge](CITATION.cff) · [BibTeX](references.bib) · [作者与改动声明](NOTICE.md) · [许可说明](LICENSE.md)
+[English](README.md) · [递归自进化](#递归自进化) · [Idea Spark](#idea-spark) · [Forge Atlas](#forge-atlas) · [工作流设计来源](#工作流设计来源) · [科研工作流](#科研工作流) · [构建和安装](#构建和安装) · [试用项目](#试用一个研究项目) · [更新记录](CHANGELOG.md) · [引用 Forge](CITATION.cff) · [BibTeX](references.bib) · [作者与改动声明](NOTICE.md) · [许可说明](LICENSE.md)
 
 假设一个新优化器在训练初期领先，随后却落后了。是更新规则本身有优势，还是学习率恰好适合最初几步？可以让 Codex 提出竞争解释，查找最接近的论文，设计能区分两种解释的实验，并把证据保留给下次研究。
 
-**v3.8 更新**　把一个有希望的想法[分支精炼几轮](docs/spark.md#refine-independent-proposals)，从父方案推导联合预测，或对选定方案深入核查实现。训练阶段可[预览 Scientist v3 搜索任务](docs/training.md#prepare-an-architecture-or-optimizer-search)。[六组盲评](docs/comparison.md)会核对两轮实际发出的题面副本。
+**v3.9 更新**　[有边界的递归自进化](#递归自进化)可以检验两件事。新构思技能能否提出更好的方案？选择技能的方法经过改进后，能否在新问题上持续选得更好？
 
 ## 技能来源
 
@@ -98,6 +98,38 @@ flowchart TD
 ```
 
 </details>
+
+### 递归自进化
+
+例如，多个方案都能解释既有现象，却没有推导出可实现的新操作。Forge 可以从指定的 Wiki 记录中提炼出构思技能，要求作者先写出两种期望输出，再反推所需的中间量。若这个思路落败，下一轮可以尝试改变选择技能的方式。
+
+```mermaid
+flowchart TD
+    L["选定的 Wiki 证据"] --> R["当前科研版本"]
+    R --> Q{"本轮比较什么？"}
+    Q -->|科研技能| A["当前版本与候选版本"]
+    Q -->|改进策略| B["新旧策略分别从同一父版本<br/>生成一个候选"]
+    A --> T["在未用过的同一批题目上盲评"]
+    B --> T
+    T -->|科研版本胜出| W["保留项目内构思技能与顺序"]
+    T -->|改进策略胜出| G["只更新下一轮的选择策略"]
+    T -->|未胜出| K["保留原版本和结果"]
+    W --> R
+    G --> Q
+    K --> Q
+    W --> F["跟踪后续科研结果"]
+    F -->|发现退步| U["撤回该版本及其后代"]
+    U --> R
+    classDef default fill:#E5F2FF,stroke:#339CFF,color:#155892,stroke-width:1px,rx:12px,ry:12px,font-size:13px
+```
+
+运行 `python3 -m evals.evolution` 可在临时项目中演练六轮选择和回滚。演练使用预设投票，科研收益仍需真实任务验证。
+
+- `evolve propose --auto` 根据已核验结果选择改进层级。可以改变状态表示、构造数学操作、跨领域迁移、推导区分性预测或分析学习窗口。也可以[试用审过的 EvoScientist AutoSkills 草案](docs/autoskills.md)。
+- 每轮先固定两个版本，再打开预留题目。每题由两个独立上下文作答，匿名评审比较重要性、原创性、预测与可行性。新策略胜出后，仍需用另一批题验证它提出的科研版本。
+- 默认只演练。在 `evolve init` 时显式加 `--prospective` 才会影响该项目的 `step proposal` 和之后新建的非历史 Idea Spark 作者材料。既有插件、权限和评分规则保持不变。模型作答和评审由宿主组织。
+
+详见[分步操作、选择规则和回滚](docs/evolution.md)。
 
 ### Idea Spark
 
@@ -315,7 +347,7 @@ python3 forge.py doctor ../architecture-study --stage design
 - 原生技能须在相应应用的授权会话或实验阶段使用。目录中的宿主入口仅标明访问方式。Forge 不会为某个内部技能启动整个实验，也不会自动同步私人历史。若缺少可选运行环境，可按下方说明安装，或用 `--use evidence=aris:research-lit` 调整此例。
 - 在 `../architecture-study` 启动 `codex` 后，可以请它“按照 forge-plan.json，只做 design，给出配平训练预算和区分机制的消融，不启动训练”。项目默认通过 `.gitignore` 忽略全部内容，分享前请检查实际文件。
 
-**旧项目迁移**。`status` 支持 v2、v3.0、v3.1、v3.2、v3.3、v3.4、v3.5、v3.6 和 v3.7。核对自选技能后，用 `replan PROJECT --workflow auto` 采用新版默认组合并备份未修改的旧版指引。v3 的自定义指引保留原样。无计划且有自定义指引的旧项目需手动合并。新项目会写入 ARIS 只读角色文件。
+**旧项目迁移**。`status` 支持 v2、v3.0、v3.1、v3.2、v3.3、v3.4、v3.5、v3.6、v3.7 和 v3.8。核对自选技能后，用 `replan PROJECT --workflow auto` 采用新版默认组合并备份未修改的旧版指引。v3 的自定义指引保留原样。无计划且有自定义指引的旧项目需手动合并。新项目会写入 ARIS 只读角色文件。
 
 ## 额外运行环境
 

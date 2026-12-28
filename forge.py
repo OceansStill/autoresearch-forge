@@ -20,6 +20,8 @@ import forge_prompts
 import forge_arena
 import forge_atlas
 import forge_spark
+import forge_autoskills
+import forge_evolution
 from forge_plan import STAGES, WORKFLOWS, binding, compose, validate_plan
 from forge_recipes import RECIPES
 from forge_registry import CAPABILITIES
@@ -34,6 +36,7 @@ V34_GUIDE = "897ffa12170fe382c551ee93b7c9a4d5a76b94ec9ee6c14130bcb9ad975cba1f"
 V35_GUIDE = "56ecb723a4b8d61717489a7e5b17100629c8da2389fd7fb9a9c749393da84813"
 V36_GUIDE = "267a3f0a9e65c0b27cb91359b1fc4b757e090ae11567a6c77dbfc3a72b19d1a8"
 V37_GUIDE = "9a4725700730caae3b9e57f1fc049d4bdce34fbbcd66dd976c5d9d0993dfbc9b"
+V38_GUIDE = "8464242e97c9ebab7235fbd82ce7ac497b3441bb2f1f93500ddfe63701a9f17f"
 
 
 def dump(data):
@@ -95,6 +98,8 @@ def show_plan(plan):
 
 
 def show_step(project, plan, name, as_json, candidate=None, atlas_ids=None):
+    if name == "proposal":
+        plan = forge_evolution.overlay(project.resolve(), plan)
     step = next((s for s in plan["steps"] if s["stage"] == name), None)
     if not step:
         raise ValueError(f"No {name} step in this project plan")
@@ -140,6 +145,10 @@ def show_step(project, plan, name, as_json, candidate=None, atlas_ids=None):
         print(dump(record), end="")
         return
     print(f"Follow AGENTS.md for the {name} step only. {step['goal']}")
+    if "evolution" in step:
+        update = step["evolution"]
+        print(f"Project researcher {update['version'][:12]} · {update['scope']}")
+        print(update["skill"])
     for key, text in step.get("prompts", {}).items():
         print(f"{key} · {text}")
     print("Consult available inputs · " + ", ".join(step["inputs"]))
@@ -260,6 +269,7 @@ def replan(project, plan, previous, marketplace):
             V35_GUIDE: "AGENTS.v3.5.md",
             V36_GUIDE: "AGENTS.v3.6.md",
             V37_GUIDE: "AGENTS.v3.7.md",
+            V38_GUIDE: "AGENTS.v3.8.md",
         }
         if stock in backups:
             add_role(project, marketplace)
@@ -276,6 +286,16 @@ def status(project, plan):
     """Report note presence and scope changes. Evidence quality needs review."""
     print("Local notes · presence and scope changes")
     if plan:
+        if (project / forge_evolution.DIRECTORY / "events").is_dir():
+            try:
+                plan = forge_evolution.overlay(project.resolve(), plan)
+            except (OSError, ValueError, KeyError, TypeError) as error:
+                print(f"Showing the base plan. Recheck evolution records · {error}")
+            for step in plan["steps"]:
+                if "evolution" in step:
+                    print(
+                        f"Local proposal guidance · {step['evolution']['version'][:12]}"
+                    )
         print(f"Workflow · {plan['workflow']}")
         steps = plan["steps"]
     else:
@@ -303,6 +323,8 @@ def status(project, plan):
 
 
 def doctor(project, plan, marketplace, registry, args):
+    if args.stage in (None, "proposal"):
+        plan = forge_evolution.overlay(project.resolve(), plan)
     if args.candidate is not None:
         forge_evidence.step_context(project, "design", args.candidate)
     selected = {}
@@ -339,6 +361,8 @@ def arguments():
     forge_prompts.register(commands)
     forge_arena.register(commands)
     forge_spark.register(commands)
+    forge_autoskills.register(commands)
+    forge_evolution.register(commands, registry_at)
     forge_atlas.register(commands, save=forge_evidence.save_atlas)
     commands.add_parser("workflows", help="List built-in plans and stage names")
     catalog = commands.add_parser("skills", help="Search skill IDs and descriptions")

@@ -1,5 +1,14 @@
 # AutoResearch Forge changes
 
+## 3.9.0
+
+- Introduce [bounded recursive improvement](docs/evolution.md) for the proposal step. Compose a project-local skill and reorder registered skills from selected Wiki observations.
+- Compare researchers on unused questions. Test changes to the selector by comparing offspring of the same parent. A selector win changes the next intervention and leaves the researcher unchanged.
+- Keep task commitments, author dispatches, anonymous reviews and decisions in a project journal. Recheck dependencies, record follow-ups and roll back regressions with their descendants.
+- [Inspect and stage pending EvoScientist AutoSkills](docs/autoskills.md) for local experiments. Upstream plugins remain untouched. New Idea Spark author briefs receive the retained skill only in prospective, nonhistorical rounds.
+- Run `python3 -m evals.evolution` for a disposable rehearsal with scripted votes. Research gains remain unmeasured.
+- Rebuild the marketplace. No upstream pin or catalog count changes. Existing plans remain readable. Explicit replanning backs up stock v3.8 guides and preserves custom guides.
+
 ## 3.8.0
 
 - Preserve the requested architecture or optimizer when earlier diagnoses are given as context. Keep active diagnostic requests in scope.

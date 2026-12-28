@@ -52,7 +52,7 @@ class MarketplaceTests(unittest.TestCase):
             adapter = read_json(directory / "plugin.json")
             codex = read_json(directory / ".codex-plugin/plugin.json")
             self.assertEqual(codex["name"], name)
-            self.assertEqual(codex["version"], "3.8.0")
+            self.assertEqual(codex["version"], "3.9.0")
             self.assertEqual(
                 codex["license"],
                 "LicenseRef-Forge"
@@ -171,7 +171,14 @@ class MarketplaceTests(unittest.TestCase):
                 body = (ROOT / ref).read_text()
                 self.assertIn(pin["repository"], body)
                 self.assertIn(pin["commit"], body)
-        for paper in ("2605.03042", "2603.08127", "2610.18933", "2607.04439"):
+        for paper in (
+            "2605.03042",
+            "2603.08127",
+            "2610.18933",
+            "2607.04439",
+            "2505.22954",
+            "2603.19461",
+        ):
             for ref in ("CITATION.cff", "references.bib"):
                 self.assertIn(f"10.48550/arXiv.{paper}", (ROOT / ref).read_text())
 

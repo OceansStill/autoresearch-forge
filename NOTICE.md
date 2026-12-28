@@ -44,6 +44,8 @@ Cite the Atlas revision actually used and the original papers behind each observ
 
 ## Workflow design credits
 
+Two papers influenced the project-local evolution experiments. [Darwin Gödel Machine](https://arxiv.org/abs/2505.22954) motivated versioned trials with empirical selection. [Hyperagents](https://arxiv.org/abs/2603.19461) motivated testing changes to the improvement process itself. Forge implements a bounded choice of proposal skills and selection rules. Its independent evaluation code remains fixed. The optional AutoSkills reader uses the [EvoScientist proposal format](https://github.com/EvoScientist/EvoScientist/blob/44229a91b1ee090cca0921491b074620050f9607/EvoScientist/memory/autoskills/proposals.py) and leaves native installation to EvoScientist.
+
 Forge draws on Wishful Research for setting ambitious, measurable goals. [Lauren Tan (poteto)'s pstack](https://github.com/cursor/plugins/tree/3f7f415a493a0d5d42c8a178469f0146e8e7f6a1/pstack) inspired the Reframe, Sharpen, Attack the Premise, No Prose and Arena adaptations. [DietrichGebert's Ponytail](https://github.com/DietrichGebert/ponytail/tree/v5.3.3) inspired the emphasis on small, complete implementation changes.
 
 The short instructions, evidence matching, packet format and evaluation code are original Forge work. Forge distributes no files from these design references and requires no additional plugins. The five framework integrations above keep their own attribution.

@@ -3,7 +3,7 @@ message: Cite AutoResearch Forge for the Codex integration. Cite the original so
   for each framework used. See NOTICE.md and references.bib.
 title: AutoResearch Forge
 type: software
-version: 3.8.0
+version: 3.9.0
 authors:
 - name: OceansStill
   website: https://github.com/OceansStill
@@ -171,3 +171,41 @@ references:
   repository-code: https://github.com/microsoft/ResearchStudio
   commit: e1aa159942687f5828b935eace36c02fb64ad7f3
   license: MIT
+- type: article
+  title: 'Darwin Godel Machine: Open-Ended Evolution of Self-Improving Agents'
+  authors:
+  - family-names: Zhang
+    given-names: Jenny
+  - family-names: Hu
+    given-names: Shengran
+  - family-names: Lu
+    given-names: Cong
+  - family-names: Lange
+    given-names: Robert
+  - family-names: Clune
+    given-names: Jeff
+  year: 2025
+  doi: 10.48550/arXiv.2505.22954
+  url: https://arxiv.org/abs/2505.22954
+- type: article
+  title: Hyperagents
+  authors:
+  - family-names: Zhang
+    given-names: Jenny
+  - family-names: Zhao
+    given-names: Bingchen
+  - family-names: Yang
+    given-names: Wannan
+  - family-names: Foerster
+    given-names: Jakob
+  - family-names: Clune
+    given-names: Jeff
+  - family-names: Jiang
+    given-names: Minqi
+  - family-names: Devlin
+    given-names: Sam
+  - family-names: Shavrina
+    given-names: Tatiana
+  year: 2026
+  doi: 10.48550/arXiv.2603.19461
+  url: https://arxiv.org/abs/2603.19461
