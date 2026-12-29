@@ -386,7 +386,9 @@ python3 "$v3" doctor
 
 ## 引用和署名
 
-[OceansStill](https://github.com/OceansStill) 维护独立的插件适配、构建和协作工具。引用 [Forge](CITATION.cff) 时，请同时引用实际使用的研究和软件。[BibTeX](references.bib) 包含集成项目、四篇论文和六项上游软件。再分发前请查看[改动声明](NOTICE.md)与[各组件许可](LICENSE.md)。
+> Yijia Li (CUHK-SZ). *AutoResearch Forge*, version 3.13.0, 2026. [GitHub](https://github.com/OceansStill/autoresearch-forge)
+
+引用 Forge 时，请使用 [references.bib](references.bib) 中的 `autoresearchforge` 条目或 [CITATION.cff](CITATION.cff)，并同时引用实际使用的上游论文和软件。再分发前请查看[改动声明](NOTICE.md)与[各组件许可](LICENSE.md)。
 
 - [ARIS](https://arxiv.org/abs/2605.03042) · Yang, Li & Li
 - [EvoScientist / EvoSkills](https://arxiv.org/abs/2603.08127v2) · Lyu et al.

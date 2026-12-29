@@ -390,7 +390,9 @@ Use `python3 build.py --sources DIR` with Git repositories named `aris`, `agsci`
 
 ## Cite the integration and the work you used
 
-[OceansStill](https://github.com/OceansStill) maintains the independent integration. The upstream authors retain credit for their research and software. Cite [Forge](CITATION.cff) and the sources used in your study. [references.bib](references.bib) contains the integration, four papers and six software entries. Review the [adaptation notes](NOTICE.md) and [component licenses](LICENSE.md) before redistributing built material.
+> Yijia Li (CUHK-SZ). *AutoResearch Forge*, version 3.13.0, 2026. [GitHub](https://github.com/OceansStill/autoresearch-forge)
+
+Use the `autoresearchforge` entry in [references.bib](references.bib) or the [citation metadata](CITATION.cff). Please also cite the original papers and software you used. Review the [adaptation notes](NOTICE.md) and [component licenses](LICENSE.md) before redistributing built material.
 
 - [ARIS](https://arxiv.org/abs/2605.03042) · Yang, Li & Li
 - [EvoScientist / EvoSkills](https://arxiv.org/abs/2603.08127v2) · Lyu et al.

@@ -5,7 +5,9 @@ title: AutoResearch Forge
 type: software
 version: 3.13.0
 authors:
-- name: OceansStill
+- given-names: Yijia
+  family-names: Li
+  affiliation: The Chinese University of Hong Kong, Shenzhen (CUHK-SZ)
   website: https://github.com/OceansStill
 repository-code: https://github.com/OceansStill/autoresearch-forge
 abstract: AutoResearch Forge builds five Codex research integrations and a read-only Atlas connector.
