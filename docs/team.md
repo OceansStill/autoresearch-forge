@@ -1,6 +1,8 @@
 # Working across research sessions
 
-Three conversations can each conduct experiments, investigate a different mechanism and develop a manuscript. One session might own two projects. A member name identifies a workspace participant, with no permanent role or lead. Forge keeps a local board, explicit evidence links and frozen versions. Each participant continues to edit its own project files.
+One session can run a study or manage several projects without a team board. To use the board, start with one member and add others as needed. Two, three or more sessions can work in sequence or in parallel. They can divide the work on one question or develop separate hypotheses, experiments and drafts.
+
+A member name identifies a workspace participant. A later session can bind to the same member to continue their work. Separate members use distinct project directories and share selected evidence and versions. The number of sessions alone tells you nothing about the independence of their evidence.
 
 After an audited run, [test improvements to research practice](field-learning.md) with separate decisions for replay, evaluation and adoption.
 
@@ -8,7 +10,7 @@ For statement-level evidence, read [claims and synthesis](claims.md). For experi
 
 ## Try a small example
 
-Run these blocks in one shell from the Forge checkout. All data below are illustrative. No model, training, account or scheduler is needed.
+This example uses three members to illustrate reuse and withdrawal alongside an unrelated draft. Run these blocks in one shell from the Forge checkout. All data below are illustrative. No model, training, account or scheduler is needed.
 
 ```bash
 w=$(mktemp -d)

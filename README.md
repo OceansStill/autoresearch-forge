@@ -266,7 +266,9 @@ python3 forge.py train init ../state-study --candidate retain --learning-window 
 - Set `"learning_window": [500, 1000]` in the [training study](docs/training.md) and include both endpoints in `horizons`. Reports separate completion, window coverage and paired differences by seed. Coverage alone cannot establish a benefit.
 - “Skip novelty checks” drops the separate novelty step. Idea Spark can still run its internal retrieval. Say “no external retrieval” for a plan using only supplied material. Check any manual skill overrides.
 
-### Following one question across sessions
+### Following one question in one or more sessions
+
+Start in one session. A single session can manage several projects. [Cross-session coordination](docs/team.md) is optional. Two, three or more sessions can pick up the same question in turn, share work or explore separate hypotheses in parallel.
 
 For the optimizer example, the key question is whether the early advantage survives once the baseline takes updates of comparable size. Codex writes only the notes relevant to the requested work. Each note gives the next step something concrete to check.
 

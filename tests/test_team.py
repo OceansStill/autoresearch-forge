@@ -48,6 +48,30 @@ class TeamTests(unittest.TestCase):
         for name in names:
             self.team(None, "register", name, name, "--mode", mode)
 
+    def test_start_solo_add_sessions_and_resume_an_existing_member(self):
+        members = ("author", "analyst", "reader", "editor")
+        for count, member in enumerate(members, 1):
+            with self.subTest(sessions=count):
+                (self.root / member).mkdir()
+                self.env["CODEX_THREAD_ID"] = f"session-{count}"
+                self.team(None, "register", member, member, "--bind")
+                if count == 1:
+                    self.team(None, "update", "--add-project", "a")
+                    self.team(None, "publish", "First idea", "--status", "hypothesis")
+                board = self.team(None, "board")
+                self.assertEqual(board["actor"], member)
+                self.assertEqual(set(board["members"]), set(members[:count]))
+                self.assertEqual(
+                    board["members"]["author"]["projects"], ["author", "a"]
+                )
+                if count > 1:
+                    self.assertIn("First idea", str(self.team(None, "inbox")))
+        self.env["CODEX_THREAD_ID"] = "later-session"
+        self.team("author", "bind")
+        resumed = self.team(None, "board")
+        self.assertEqual(resumed["actor"], "author")
+        self.assertEqual(set(resumed["members"]), set(members))
+
     def test_concurrent_publications_and_rollback(self):
         self.assertEqual(self.team(None, "board")["revision"], 0)
         self.assertFalse(self.file.parent.exists())

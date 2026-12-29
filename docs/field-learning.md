@@ -9,6 +9,11 @@ without turning feasible designs away.
 
 ## Identify a candidate
 
+One registered member can extract lessons, propose checks and replay history
+in a single session. A different visible member can join later to score
+the holdout and shadow assessments. Opening another conversation alone
+does not establish independent review.
+
 Use an existing [local team](team.md). In this example Alice owns the
 [registered run](team-runs.md) `first` and the project `projects/a`.
 Paths in team arguments are relative to the workspace. Keep real material

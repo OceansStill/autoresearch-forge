@@ -73,9 +73,8 @@ class FieldTests(unittest.TestCase):
         self.addCleanup(env.stop)
         self.cli = argparse.ArgumentParser()
         forge_team.register(self.cli.add_subparsers())
-        for who in "ab":
-            (self.root / who / "research-wiki").mkdir(parents=True)
-            self.call(who, "register", who, who)
+        (self.root / "a/research-wiki").mkdir(parents=True)
+        self.call("a", "register", "a", "a")
         (self.root / "a/question.md").write_text("Check a design")
         self.save("a/forge-plan.json", {"workflow": "mechanism"})
         pilot = self.plan("archive", "dev", timing="retrospective")
@@ -98,6 +97,9 @@ class FieldTests(unittest.TestCase):
             pilot,
         )
         (self.key,) = report["learning"]["policies"]
+        # A second member can join after the solo researcher's candidate exists.
+        (self.root / "b/research-wiki").mkdir(parents=True)
+        self.call("b", "register", "b", "b")
 
     def batch(self, phase, *, names=None, project=None, wrong=False):
         rows = []
