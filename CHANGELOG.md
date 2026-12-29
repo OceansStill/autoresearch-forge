@@ -1,5 +1,12 @@
 # AutoResearch Forge changes
 
+## 3.15.0
+
+- [Search and trace local research memory](docs/memory.md) with one workspace command. Follow references from reading cards to a study, compare experiments and locate decisions, sample overlap, manuscript claims and policy candidates.
+- Recheck the shared reading snapshot against the current team board, project visibility and evidence files. Show coverage gaps separately from withdrawn sources and integrity failures.
+- [Preserve original finding labels](docs/claims.md) in multilingual audits. Keep legacy text without an assessment unassessed.
+- Existing plans through 3.14 and earlier reading snapshots remain readable. Rebuild the marketplace for the version update. The skill catalog and upstream revisions are unchanged.
+
 ## 3.14.0
 
 - [Extract candidate design checks](docs/field-extraction.md) for coverage, positive controls, controls and balance from completed, audited runs. Keep warnings for review and quarantine unusable sources.

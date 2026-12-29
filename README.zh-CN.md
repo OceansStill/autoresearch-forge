@@ -1,10 +1,12 @@
 # ![AutoResearch Forge](docs/assets/forge-banner.webp)
 
-**v3.14.0 · 按研究问题挑选技能，把不同插件的技能组合在同一步。**
+**v3.15.0 · 按研究问题挑选技能，把不同插件的技能组合在同一步。**
 
 [English](README.md) · [递归自进化](#递归自进化) · [Idea Spark](#idea-spark) · [Forge Atlas](#forge-atlas) · [工作流设计来源](#工作流设计来源) · [科研工作流](#科研工作流) · [构建和安装](#构建和安装) · [试用项目](#试用一个研究项目) · [更新记录](CHANGELOG.md) · [引用 Forge](CITATION.cff) · [BibTeX](references.bib) · [作者与改动声明](NOTICE.md) · [许可说明](LICENSE.md)
 
 假设一个新优化器在训练初期领先，随后却落后了。是更新规则本身有优势，还是学习率恰好适合最初几步？可以让 Codex 提出竞争解释，查找最接近的论文，设计能区分两种解释的实验，并把证据保留给下次研究。
+
+**v3.15 更新**　[统一查询研究记忆](docs/memory.md)。用 `memory search` 找到文献或想法，用 `memory trace` 追踪实验、决定、稿件主张和策略候选。审计结果、主张支持度和是否继续分别显示，样本重叠和撤回会提示复核。
 
 **v3.14 更新**　[从已审计的实验中改进研究策略](docs/field-learning.md)。例如，发现多个筛选条件同时满足时样本不足，可以提议提前估计有效样本数和不确定区间。历史回放只做诊断。独立留出和新项目影子评测都必须减少漏报且不增加误报，项目负责人才能保留这条建议。
 
@@ -357,7 +359,7 @@ python3 forge.py doctor ../architecture-study --stage design
 - 原生技能须在相应应用的授权会话或实验阶段使用。目录中的宿主入口仅标明访问方式。Forge 不会为某个内部技能启动整个实验，也不会自动同步私人历史。若缺少可选运行环境，可按下方说明安装，或用 `--use evidence=aris:research-lit` 调整此例。
 - 在 `../architecture-study` 启动 `codex` 后，可以请它“按照 forge-plan.json，只做 design，给出配平训练预算和区分机制的消融，不启动训练”。项目默认通过 `.gitignore` 忽略全部内容，分享前请检查实际文件。
 
-**旧项目迁移**。`status` 支持 v2、v3.0、v3.1、v3.2、v3.3、v3.4、v3.5、v3.6、v3.7、v3.8、v3.9、v3.10、v3.11、v3.12 和 v3.13。已有自进化评测请在原版本上继续。核对自选技能后，用 `replan PROJECT --workflow auto` 采用新版默认组合并备份未修改的旧版指引。v3 的自定义指引保留原样。无计划且有自定义指引的旧项目需手动合并。新项目会写入 ARIS 只读角色文件。
+**旧项目迁移**。`status` 支持 v2、v3.0、v3.1、v3.2、v3.3、v3.4、v3.5、v3.6、v3.7、v3.8、v3.9、v3.10、v3.11、v3.12、v3.13 和 v3.14。已有自进化评测请在原版本上继续。核对自选技能后，用 `replan PROJECT --workflow auto` 采用新版默认组合并备份未修改的旧版指引。v3 的自定义指引保留原样。无计划且有自定义指引的旧项目需手动合并。新项目会写入 ARIS 只读角色文件。
 
 ## 额外运行环境
 
@@ -391,7 +393,7 @@ python3 "$v3" doctor
 
 ## 引用和署名
 
-> Yijia Li (CUHK-SZ). *AutoResearch Forge*, version 3.14.0, 2026. [GitHub](https://github.com/OceansStill/autoresearch-forge)
+> Yijia Li (CUHK-SZ). *AutoResearch Forge*, version 3.15.0, 2026. [GitHub](https://github.com/OceansStill/autoresearch-forge)
 
 引用 Forge 时，请使用 [references.bib](references.bib) 中的 `autoresearchforge` 条目或 [CITATION.cff](CITATION.cff)，并同时引用实际使用的上游论文和软件。再分发前请查看[改动声明](NOTICE.md)与[各组件许可](LICENSE.md)。
 

@@ -106,7 +106,7 @@ python3 forge.py papers "history length"
 python3 forge.py papers --contrast history_length --json
 ```
 
-Omit `--reviewed` for reading cards alone. Each Markdown card uses YAML front matter with `type: paper`, a title and optional `external_ids.arxiv`. Leads link by identifier or a unique normalized title. Unmatched cards remain searchable as notes. The catalog and full-text count do not change. Never include held-out questions, unseen judgments or private author workspaces. Refresh the snapshot when sources, authorizations or audits change. Use `--no-memory` for an isolated PDF query and `step --no-papers` for an isolated stage.
+Omit `--reviewed` for reading cards alone. Each Markdown card uses YAML front matter with `type: paper`, a title and optional `external_ids.arxiv`. Leads link by identifier or a unique normalized title. Unmatched cards remain searchable as notes. The catalog and full-text count do not change. Never include held-out questions, unseen judgments or private author workspaces. Use `--no-memory` for an isolated PDF query and `step --no-papers` for an isolated stage.
 
 The optional JSON object accepts three lists. Each record includes a relative `source` file name and its `sha256`. Use `checks` for a mapping of additional relative audit paths to SHA-256 digests. The snapshot is a trusted local export. Its creator is responsible for the judgments. Forge verifies referenced bytes before surfacing entries.
 
@@ -117,6 +117,18 @@ The optional JSON object accepts three lists. Each record includes a relative `s
 | `observations` | `paper`, `pdf_sha256`, `page`, `anchor`, `axis`, `metric`, `setting`, `finding`, `direction` | Use a common treatment and comparator for an axis. Specify sample, intervention, baseline and training conditions. An optional boolean `uncertain` prevents declaring a directional conflict. |
 
 For example, compare a longer history against the same short window with a second branch enabled and disabled. Use the same axis and metric for both. `higher` and `lower` describe the measured value, including losses. A lower loss in one setting and a higher loss in another flag a possible interaction. Check uncertainty, budget, controls and scale before drawing a conclusion. `flat`, `conditional` and `unknown` keep weaker observations distinct. Comparisons require matching source digests and both page anchors. They never alter a project decision.
+
+### When a source changes
+
+Suppose a project shared a reading yesterday. Adding `.no-share` to its directory hides that reading on the next query, including any copy offered as a related reading. Withdrawing a registered run also hides its reviewed lesson. Neither change requires rebuilding the snapshot, PDF index or vectors. Replace the snapshot to remove old text from disk or to include newly reviewed material. Keep previous exports private.
+
+Each `papers` query uses the shared view of the [team board](team.md) under the library's parent, even in a bound conversation. It excludes independent records, private manuscript files, linked paths, personal agent directories, recognized blind or restricted questions and projects whose question no longer matches their saved plan. These checks also apply to supporting files, both sides of comparisons and curated page references. A missing board is supported. Keep using `.no-share` for any project the wording checks might miss.
+
+The `forge-readings-v1` format still accepts manual records. A lesson can also include `run`, `study`, `idea`, `experiment`, `plan` and `plan_sha256`. Use the original workspace-relative plan path. For instance, a report at `research_runs/trial/CLAIMS_FROM_RESULTS.md` belongs with `research_runs/trial/aris-plan.json`, even when its board ID differs from `trial`. Supply the plan digest directly or in `checks`. Include any linked `wiki` file in `checks` as well.
+
+Before displaying a match, Forge rechecks its source, frozen inputs and related team publications. Withdrawals, superseded or refuted evidence, failed runs, active reservations and changed or missing files can all suppress a match. An imported historical plan can point to a verified reading while still marked `observed`. This gives no assurance of preregistration or completion. Decision links have separate checks and are omitted from paper search.
+
+The team reader looks for standard reports beside the registered plan, including a custom plan filename. Keep a separate directory for each registration so that reports have a unique owner. A withdrawal follows explicit event dependencies and references to the same `CLAIMS_FROM_RESULTS.md`, `EXPERIMENT_AUDIT.json` or `aris-results.json`. Use `team publish --depends EVENT` when a later finding depends on an earlier one. Reusing a generic file or a sample alone does not establish this dependency.
 
 ## Measure retrieval
 

@@ -36,7 +36,10 @@ def stamp(root, path):
 def readings(root, catalog, folders):
     """Only explicitly included Wiki paper folders. Project notes are reading leads."""
     import yaml
+    from forge_memory_access import Access
+    from forge_team_shared import read
 
+    access = Access(root, read(root))
     titles = {}
     for key, b in catalog.items():
         titles.setdefault(normalized(b["title"]), []).append(key)
@@ -48,8 +51,15 @@ def readings(root, catalog, folders):
             or not directory.is_dir()
         ):
             raise ValueError("Use a local Wiki papers directory")
+        if not access.path_allowed(directory.relative_to(root)):
+            continue
         for path in sorted(directory.glob("*.md")):
-            raw = local(root, path).read_text(encoding="utf-8")
+            path = local(root, path)
+            record = {"source": path.relative_to(root).as_posix()}
+            if access.status_before_read(record) != "current":
+                continue
+            contents = path.read_bytes()
+            raw = contents.decode("utf-8").replace("\r\n", "\n")
             if not raw.startswith("---\n"):
                 continue
             _, header, body = raw.split("---", 2)
@@ -72,8 +82,11 @@ def readings(root, catalog, folders):
                 for s in body.splitlines()
                 if s.strip() and not s.startswith(("#", "[", "!", "<!--"))
             ]
+            record["sha256"] = sha256(contents).hexdigest()
+            if access.status(record) != "current":
+                continue
             yield dict(
-                **stamp(root, path),
+                **record,
                 title=title,
                 paper=key,
                 external_id=code,
@@ -82,7 +95,7 @@ def readings(root, catalog, folders):
             )
 
 
-def save(target, notes, lessons=(), observations=(), anchors=()):
+def save(target, notes, lessons=(), observations=(), anchors=(), *, cards=None):
     payload = dict(
         format=FORMAT,
         readings=list(notes),
@@ -90,6 +103,8 @@ def save(target, notes, lessons=(), observations=(), anchors=()):
         observations=list(observations),
         anchors=list(anchors),
     )
+    if cards is not None:
+        payload["cards"] = list(cards)
     target = Path(target)
     if target.is_symlink() or (
         target.exists() and json.loads(target.read_bytes()).get("format") != FORMAT
@@ -102,9 +117,7 @@ def save(target, notes, lessons=(), observations=(), anchors=()):
         )
         p.chmod(0o600)
         os.replace(p, target)
-    return {
-        k: len(payload[k]) for k in ("readings", "lessons", "observations", "anchors")
-    }
+    return {key: len(rows) for key, rows in payload.items() if key != "format"}
 
 
 def differences(rows, focus, axis, limit):
@@ -159,35 +172,40 @@ def differences(rows, focus, axis, limit):
 def enrich(
     library, memory, report, db, catalog, files, patterns, query, paper, axis, limit
 ):
+    from forge_memory_access import Access
     from forge_papers import verified
+    from forge_team_shared import read
 
     if axis:
         report["comparison_only"] = True
     try:
+        root = library.parent
+        board = read(root)
+        access = Access(root, board)
+        if Path(memory).is_symlink():
+            raise ValueError("Expected a local reading snapshot")
         data = json.loads(Path(memory).read_bytes())
         if data["format"] != FORMAT:
             raise ValueError("Incompatible memory")
-        root = library.parent
         focus = {b["arxiv"] for b in report["papers"]}
         if paper:
             focus.add(paper)
-        hashes = {}
         excluded = set()
 
         def current(item):
-            for name, digest in [
-                (item["source"], item["sha256"]),
-                *item.get("checks", {}).items(),
-            ]:
-                if name not in hashes:
-                    try:
-                        hashes[name] = stamp(root, name)["sha256"]
-                    except (OSError, ValueError):
-                        hashes[name] = None
-                if not hashes[name] or hashes[name] != digest:
-                    excluded.add(name)
-                    return False
-            return True
+            status = access.status(item)
+            if status in ("recheck", "withdrawn"):
+                excluded.add(status)
+            return status == "current"
+
+        def public(item):
+            # Navigation links have separate provenance. Never reuse unverified
+            # links or precomputed alternatives embedded in the snapshot.
+            return {
+                k: v
+                for k, v in item.items()
+                if k not in ("checks", "decisions", "also_read")
+            }
 
         def rank(items, reading):
             if axis:
@@ -243,19 +261,18 @@ def enrich(
                         )
                     continue
                 if len(unique) < limit:
-                    unique[key] = {k: v for k, v in item.items() if k != "checks"}
+                    unique[key] = public(item)
             return list(unique.values())
 
         checked = {}
 
         def usable(obs):
+            if not current(obs):
+                return False
             key = obs["paper"]
             book = catalog.get(key, {})
-            if (
-                not book.get("pdf")
-                or book["sha256"] != obs["pdf_sha256"]
-                or not current(obs)
-            ):
+            if not book.get("pdf") or book["sha256"] != obs["pdf_sha256"]:
+                excluded.add("PDF")
                 return False
             if key not in checked:
                 checked[key] = {}
@@ -267,40 +284,41 @@ def enrich(
                         )
                     )
             quote = " ".join(obs["anchor"].split())
-            return bool(
-                quote and quote in " ".join(checked[key].get(obs["page"], "").split())
-            )
+            if quote and quote in " ".join(checked[key].get(obs["page"], "").split()):
+                return True
+            excluded.add("page anchor")
+            return False
 
         # Pointers curated outside the retrieval task never affect ranking or its evaluation.
         pinned = []
         requested = {row["arxiv"] for row in report["papers"] if "evidence" in row}
         for item in data.get("anchors", []):
-            if item["paper"] in requested:
-                if usable(item):
-                    pinned.append(item)
-                else:
-                    excluded.add("page anchor")
+            if item["paper"] in requested and usable(item):
+                pinned.append(public(item))
 
         # Verify sources only for pertinent comparisons, including the other side.
         comparisons = []
-        for pair in differences(data["observations"], focus, axis, None):
+        for pair in differences(data.get("observations", []), focus, axis, None):
             if all(usable(pair[k]) for k in ("left", "right")):
-                comparisons.append(pair)
+                comparisons.append(
+                    dict(pair, left=public(pair["left"]), right=public(pair["right"]))
+                )
                 if len(comparisons) >= limit:
                     break
-            else:
-                excluded.add("observation")
-        report["memory"] = dict(
-            readings=rank(data["readings"], True),
-            lessons=rank(data["lessons"], False),
+        result = dict(
+            readings=rank(data.get("readings", []), True),
+            lessons=rank(data.get("lessons", []), False),
             comparisons=comparisons,
             checked_pages=pinned,
         )
+        if read(root) != board:
+            raise ValueError("Team records changed during paper search")
+        report["memory"] = result
         if excluded:
             report["warnings"].append(
                 "Stale shared sources omitted · refresh the reading snapshot"
             )
-    except (KeyError, TypeError, AttributeError, OSError, ValueError):
+    except (KeyError, TypeError, AttributeError, OSError, ValueError, RecursionError):
         report["warnings"].append(
             "Local memory unavailable · check the reading snapshot"
         )

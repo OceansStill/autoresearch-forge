@@ -15,6 +15,7 @@ from forge_availability import inspect_skills
 from forge_checks import check_context, note_is_stale, snapshot_notes
 import forge_training
 import forge_team
+import forge_lineage
 import forge_feasibility
 import forge_rivals
 import forge_discovery
@@ -393,6 +394,7 @@ def arguments():
     commands = parser.add_subparsers(dest="command", required=True)
     forge_training.register(commands)
     forge_team.register(commands)
+    forge_lineage.register(commands)
     forge_feasibility.register(commands)
     forge_rivals.register(commands)
     forge_evidence.register(commands)

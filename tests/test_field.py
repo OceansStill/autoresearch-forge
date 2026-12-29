@@ -171,6 +171,32 @@ class FieldTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             forge_mutation.diagnose(self.root / "a", [lesson["lesson"]])
 
+    def test_memory_keeps_an_export_separate_from_adoption(self):
+        from forge_lineage import build
+
+        question = (self.root / "a/question.md").read_bytes()
+        self.save(
+            "a/forge-plan.json",
+            dict(workflow="mechanism", question_sha256=sha256(question).hexdigest()),
+        )
+        lesson = self.call("a", "export-lesson", self.key)["lesson"]
+        before = read(self.root)
+        view = build(self.root, "a")
+        record = view.trace(lesson, 2)["nodes"]
+        self.assertEqual(record["lesson:a#" + lesson]["status"], "export_record")
+        self.assertEqual(record["policy:" + self.key]["status"], "proposed")
+        self.assertIn("run:dev", record)
+        self.assertNotIn("lesson:a#" + lesson, build(self.root, "b").nodes)
+        self.assertEqual(before, read(self.root))
+        self.complete()
+        self.assertEqual(
+            build(self.root, "a").overview()["policy_stages"], {"retained": 1}
+        )
+        self.call("a", "rollback-policy", self.key, "--reason", "Invalid scope")
+        updated = build(self.root, "a")
+        self.assertEqual(updated.overview()["policy_stages"], {"rolled_back": 1})
+        self.assertNotIn("lesson:a#" + lesson, updated.nodes)
+
     def test_retention_requires_both_panels_and_rollback_withdraws_advice(self):
         self.complete()
         self.call("a", "rollback-policy", self.key, "--reason", "Review changed")

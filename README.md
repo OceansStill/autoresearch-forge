@@ -1,10 +1,12 @@
 # ![AutoResearch Forge](docs/assets/forge-banner.webp)
 
-**v3.14.0 · Choose skills for a research question and combine them across plugins in the same step.**
+**v3.15.0 · Choose skills for a research question and combine them across plugins in the same step.**
 
 [中文说明](README.zh-CN.md) · [Recursive improvement](#recursive-improvement) · [Idea Spark](#idea-spark) · [Forge Atlas](#forge-atlas) · [Workflow design sources](#workflow-design-sources) · [Research workflow](#research-workflow) · [Install](#build-and-install) · [Try a project](#try-a-project) · [Changes](CHANGELOG.md) · [Cite Forge](CITATION.cff) · [BibTeX](references.bib) · [Credits](NOTICE.md) · [Licensing](LICENSE.md)
 
 Suppose an optimizer wins early in training and falls behind later. What would distinguish a better update rule from a learning rate that simply suits the first few steps? Forge gives Codex tools to develop competing explanations, check related work, design a matched test and remember what the result actually showed.
+
+**New in v3.15**　[Trace research memory](docs/memory.md) from a paper or Wiki idea to experiments, decisions, manuscript claims and proposed design checks. `memory trace` shows overlapping samples and keeps the audit, support for a prediction and decision to continue separate.
 
 **New in v3.14**　[Learn design checks from audited runs](docs/field-learning.md). Replay historical failures, freeze predictions on held-out designs and test a candidate in a new project without changing its decisions. Check for missed defects and false alarms before keeping any advice.
 
@@ -357,7 +359,7 @@ python3 forge.py doctor ../architecture-study --stage design
 - Native skills belong to an authorized application session or campaign phase. The entrypoint identifies the host. Forge never launches a campaign to access an internal skill or synchronizes private histories. If the optional runtime is missing, follow the setup below or use `--use evidence=aris:research-lit` in this example.
 - Start `codex` in `../architecture-study` and try “Follow forge-plan.json for design only. Match training budgets and propose an ablation that distinguishes mechanisms. Stop before training.” The project ignores all files in Git by default. Review the actual contents before sharing.
 
-**Migrating an existing project.** `status` reads v2, v3.0, v3.1, v3.2, v3.3, v3.4, v3.5, v3.6, v3.7, v3.8, v3.9, v3.10, v3.11, v3.12 and v3.13 projects. Continue an existing evolution cohort on its original version. `replan PROJECT --workflow auto` adopts current defaults and backs up the original stock guide. Review local skill selections first. Custom v3 guides remain in place. Projects with a custom guide and no plan require a manual merge. New projects include the read-only ARIS fanout role.
+**Migrating an existing project.** `status` reads v2, v3.0, v3.1, v3.2, v3.3, v3.4, v3.5, v3.6, v3.7, v3.8, v3.9, v3.10, v3.11, v3.12, v3.13 and v3.14 projects. Continue an existing evolution cohort on its original version. `replan PROJECT --workflow auto` adopts current defaults and backs up the original stock guide. Review local skill selections first. Custom v3 guides remain in place. Projects with a custom guide and no plan require a manual merge. New projects include the read-only ARIS fanout role.
 
 ## Runtime setup
 
@@ -395,7 +397,7 @@ Use `python3 build.py --sources DIR` with Git repositories named `aris`, `agsci`
 
 ## Cite the integration and the work you used
 
-> Yijia Li (CUHK-SZ). *AutoResearch Forge*, version 3.14.0, 2026. [GitHub](https://github.com/OceansStill/autoresearch-forge)
+> Yijia Li (CUHK-SZ). *AutoResearch Forge*, version 3.15.0, 2026. [GitHub](https://github.com/OceansStill/autoresearch-forge)
 
 Use the `autoresearchforge` entry in [references.bib](references.bib) or the [citation metadata](CITATION.cff). Please also cite the original papers and software you used. Review the [adaptation notes](NOTICE.md) and [component licenses](LICENSE.md) before redistributing built material.
 

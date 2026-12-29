@@ -4,6 +4,7 @@ from hashlib import sha256
 import json
 from pathlib import Path
 import re
+from unicodedata import category, normalize
 
 from forge_team_shared import label, now, relative, signature, visible
 
@@ -29,29 +30,53 @@ def add_commands(actions):
         "--part",
         action="append",
         required=True,
-        help="Audit ID, or overall for a report without IDs",
+        help="Finding key or exact label, or overall for a report without findings",
     )
+
+
+def _part_key(name, legacy):
+    """Keep existing IDs. Derive other keys from the label alone, never its position."""
+    if not legacy:
+        try:
+            return label(name)
+        except ValueError:
+            pass
+    return ("text-" if legacy else "part-") + sha256(name.encode("utf-8")).hexdigest()
 
 
 def _parts(data):
     rows = data.get("claims", [])
     if not isinstance(rows, list):
         raise ValueError("Invalid claim list")
-    result = {}
+    legacy = all(isinstance(item, str) for item in rows)
+    parts, labels = {}, {}
+    used = {"overall"}
     for item in rows:
-        if not isinstance(item, dict):
+        if legacy:
+            name, impact = item, "unassessed"
+        elif isinstance(item, dict):
+            name, impact = item.get("id"), item.get("impact")
+        else:
             raise ValueError("Invalid audit finding")
-        key = label(item.get("id"))
-        impact = item.get("impact")
         if (
-            key in result
-            or key == "overall"
+            not isinstance(name, str)
+            or not name.strip()
+            or any(not c.isprintable() and category(c) != "Zs" for c in name)
             or not isinstance(impact, str)
             or not impact.strip()
+            or not impact.isprintable()
         ):
+            raise ValueError("Missing or invalid finding label or impact")
+        key = _part_key(name, legacy)
+        # Both forms are valid CLI selectors. Reject aliases that could name
+        # another finding, including an explicit ID matching a generated key.
+        aliases = {key, normalize("NFC", " ".join(name.split()))}
+        if used & aliases:
             raise ValueError("Ambiguous audit finding")
-        result[key] = impact.strip()
-    return result
+        used.update(aliases)
+        parts[key] = impact.strip()
+        labels[key] = name
+    return parts, labels, list(parts) if legacy else []
 
 
 def _unique(items):
@@ -63,7 +88,15 @@ def _unique(items):
 
 def findings(root, directory):
     """Read short reports once. Hash the bytes actually interpreted."""
-    row = dict(audit="unknown", support="unknown", parts={}, digests={}, issues=[])
+    row = dict(
+        audit="unknown",
+        support="unknown",
+        parts={},
+        part_labels={},
+        legacy_parts=[],
+        digests={},
+        issues=[],
+    )
     audited = {}
     bound = set()
     for name in (AUDIT, REPORT, RESULTS):
@@ -105,13 +138,16 @@ def findings(root, directory):
             row["acceptance"] = data.get("acceptance_status", "unknown")
             row["review_complete"] = data.get("review_scope_complete") is True
             row["independence"] = data.get("review_independence", "unknown")
+            overall = str(data.get("overall_verdict", row["audit"])).upper()
             if (
                 data.get("review_scope_complete") is False
-                or str(data.get("integrity_status", "")).lower() == "fail"
+                or str(data.get("integrity_status", "")).strip().lower() == "fail"
+                or str(row["acceptance"]).strip().lower() == "rejected"
+                or overall != row["audit"]
             ):
-                row["issues"].append("audit incomplete or failed")
+                row["issues"].append("audit incomplete, conflicting or failed")
             audited = data.get("audited_input_hashes", {})
-            row["parts"] = _parts(data)
+            row["parts"], row["part_labels"], row["legacy_parts"] = _parts(data)
         except (ValueError, OSError, RecursionError):
             row["issues"].append("unreadable or ambiguous " + name)
     if not isinstance(audited, dict):
@@ -146,6 +182,7 @@ def assessment(row, part):
         row["status"] != "completed"
         or row["audit"] == "unknown"
         or row["support"] == "unknown"
+        or (part == "overall" and row["parts"])
     ):
         return "unassessed"
     impact = (
@@ -155,9 +192,11 @@ def assessment(row, part):
             row["support"]
         )
     )
+    if impact in ("supported", "partial") and (
+        row["support"] not in ("yes", "partial") or RESULTS not in row["digests"]
+    ):
+        return "recheck"
     if impact == "supported":
-        if row["support"] not in ("yes", "partial") or RESULTS not in row["digests"]:
-            return "recheck"
         if (
             row["audit"] != "PASS"
             or row.get("acceptance") != "accepted"
@@ -167,7 +206,7 @@ def assessment(row, part):
         ):
             return "provisional"
         return "supported"
-    if impact in ("unsupported", "refuted", "partial"):
+    if impact in ("unsupported", "refuted", "partial", "needs_qualifier"):
         return impact
     return "unassessed"
 
@@ -205,19 +244,22 @@ def attach(root, state, actor, version, claim, run, parts, *, origin="member"):
     row = inspect_run(root, state, run)
     if (
         row["issues"]
+        or row["audit"] == "FAIL"
         or row["status"] != "completed"
         or not {AUDIT, REPORT, RESULTS} <= row["digests"].keys()
     ):
         raise ValueError(
             "Expected a completed run with unchanged plan, results, audit and claim report"
         )
+    aliases = {name: key for key, name in row["part_labels"].items()}
+    parts = [aliases.get(p, p) for p in parts or []]
     if (
         not parts
         or len(set(parts)) != len(parts)
         or not set(parts) <= row["assessments"].keys()
     ):
         raise ValueError(
-            "Choose distinct audit IDs, or overall only for reports without IDs"
+            "Choose distinct finding keys or labels, or overall only for reports without findings"
         )
     for path, digest in row["digests"].items():
         if signature(root, Path(row["directory"]) / path) != digest:
@@ -241,19 +283,26 @@ def attach(root, state, actor, version, claim, run, parts, *, origin="member"):
     return entry
 
 
-def ledger(root, state, actor):
+def ledger(root, state, actor, *, include_run=None, include_version=None):
+    """Apply optional key predicates after visibility checks and before reading files."""
     from forge_manuscripts import accessible
     from forge_evidence import _digest
 
-    runs = {
-        k: inspect_run(root, state, k)
-        for k, r in state["runs"].items()
-        if visible(state, actor, r)
+    selected = {
+        key: run
+        for key, run in state["runs"].items()
+        if visible(state, actor, run) and (include_run is None or include_run(key))
     }
+    # A replication check can follow the source run and read its inputs.
+    # In a restricted view, a filtered source must appear unavailable.
+    view = state if include_run is None else dict(state, runs=selected)
+    runs = {key: inspect_run(root, view, key) for key in selected}
     papers = {}
     drift = {}
     for key, p in state["papers"].items():
         if not accessible(state, actor, key):
+            continue
+        if include_version is not None and not include_version(key):
             continue
         papers[key] = [
             dict(claim=i, text=text, links=[]) for i, text in enumerate(p["claims"], 1)

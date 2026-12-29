@@ -34,13 +34,22 @@ python3 forge.py team --root "$w" --as b claims
 
 Look for `papers["a/v1"][0].links[0].parts`. The response is provisional. Direction is unsupported. Both findings describe the tested hypotheses. A manuscript can accurately describe a negative result. Forge cannot check the truth of its prose.
 
-Only the version owner can add links from the CLI. Give the one-based number of a snapshot's `--claim` and one or more distinct audit IDs. Use `--part overall` for a report without individual IDs. Each new entry for that statement and run replaces the active selection of IDs. The old entry remains on the local board. Different runs can inform the same statement. Sharing follows both manuscript and run visibility. A contributor to linked evidence cannot subsequently declare an independent review of the version or its descendants.
+Only the version owner can add links from the CLI. Give the one-based number of a snapshot's `--claim` and one or more distinct findings. Use `--part overall` only when the audit omits `claims` or supplies an empty list. Each new entry for that statement and run replaces the active selection of findings. The old entry remains on the local board. Different runs can inform the same statement. Sharing follows both manuscript and run visibility. A contributor to linked evidence cannot subsequently declare an independent review of the version or its descendants.
+
+## Identify a finding by name
+
+For an audit containing `{"id":"mean change","impact":"needs_qualifier"}`, select `--part 'mean change'` or copy the key from `team claims`. That command returns three maps per run. `part_labels` gives the original name for each key, `parts` lists the reported impacts and `assessments` gives Forge's assessment after checking the evidence. Here the finding still needs a qualification, even if the audit passed.
+
+- Existing short ASCII IDs keep their keys and links. Other printable names, including long names, spaces and non-Latin scripts, receive `part-` followed by the SHA-256 hex digest of the exact UTF-8 name. Reordering findings leaves these keys unchanged. Editing an audit still invalidates old links.
+- A historical list of strings such as `["The response increased."]` contains text only. Its keys use the prefix `text-` with the same digest rule and appear in `legacy_parts`. A link can cite the text as `unassessed`. Neither the wording nor a positive overall verdict supplies a finding-level judgment.
+- Use one format per list. Blank or missing fields, control characters, duplicate names, conflicting keys and the reserved name `overall` require a recheck. Forge also rejects names that coincide after Unicode NFC normalization and whitespace folding. Links store the machine keys. Selecting a key and its label together counts as a duplicate.
 
 ## Check changes and scope
 
 - `team claims` and `team audit` are read-only. Run plans identify the directories holding the three report files. A link pins the plan, manuscript, audit, results manifest and claim report by digest. A stale link prompts a recheck in the affected version and its descendants. Inspect the changes before indexing again.
 - A report can contain one line beginning with `Claim support` or `原主张支持度` and the value `yes`, `partial`, `no` or `unclear` in backticks. The audit lists individual findings under `claims`. Review and claim reports are limited to 1 MiB each. The result manifest must be a nonempty JSON object up to 8 MiB.
 - An affirmative finding remains provisional unless the completed run has a passing, complete, accepted independent or cross-family review and matching plan and result digests in `audited_input_hashes`. Digests may have the prefix `sha256:`. Keys can be either filenames or workspace-relative paths. Missing observations, failed audits and explicit refutations stay distinct. An unsupported endpoint is insufficient to conclude an effect is absent.
+- A report of `no` or `unclear` sends a `supported` or `partial` finding to `recheck`. The original impact stays visible. A `needs_qualifier` finding cannot establish support. A failed, rejected or conflicting audit blocks new links and sends existing assessments to `recheck`.
 - These checks cover registered files and reported decisions. They do not rerun analyses, verify every raw artifact referenced inside a manifest or establish reviewer identity. A changed working file appears under `working_files_changed` separately from the frozen snapshot. A process notice in a dependency chain carries no scientific verdict.
 - Keep projects with independent or blind work isolated. See [visibility and scope](team.md). These modes apply to Forge output on a shared filesystem. They provide no operating-system access control.
 
