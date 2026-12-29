@@ -17,6 +17,7 @@ import forge_training
 import forge_discovery
 import forge_evidence
 import forge_prompts
+import forge_papers
 import forge_arena
 import forge_atlas
 import forge_spark
@@ -98,7 +99,9 @@ def show_plan(plan):
             print("  • " + skill_label(skill))
 
 
-def show_step(project, plan, name, as_json, candidate=None, atlas_ids=None):
+def show_step(
+    project, plan, name, as_json, candidate=None, atlas_ids=None, papers=True
+):
     if name == "proposal":
         plan = forge_evolution.overlay(project.resolve(), plan)
     step = next((s for s in plan["steps"] if s["stage"] == name), None)
@@ -128,6 +131,7 @@ def show_step(project, plan, name, as_json, candidate=None, atlas_ids=None):
             atlas = {"revision": snapshot.sha, "matches": snapshot.search(question, 4)}
         except (ValueError, OSError) as error:
             atlas = {"unavailable": str(error)}
+    local = forge_papers.for_step(project, plan, name) if papers else None
     stale = [
         path
         for path in [*step["inputs"], step["output"]]
@@ -141,6 +145,8 @@ def show_step(project, plan, name, as_json, candidate=None, atlas_ids=None):
             record["next_questions"] = questions
         if atlas:
             record["atlas"] = atlas
+        if local:
+            record["local_papers"] = local
         if stale:
             record["recheck"] = stale
         print(dump(record), end="")
@@ -162,6 +168,8 @@ def show_step(project, plan, name, as_json, candidate=None, atlas_ids=None):
             f"Consider {item['direction']} · {', '.join(item['lessons'])} · {item['scope']}"
         )
         print(item["question"])
+    if local:
+        forge_papers.display(local)
     if atlas:
         if "contrasts" in atlas:
             print(forge_discovery.format_contrast(atlas))
@@ -361,6 +369,7 @@ def arguments():
     forge_training.register(commands)
     forge_evidence.register(commands)
     forge_prompts.register(commands)
+    forge_papers.register(commands)
     forge_arena.register(commands)
     forge_spark.register(commands)
     forge_autoskills.register(commands)
@@ -404,6 +413,7 @@ def arguments():
     for cmd in (create, revise, inspect, step, check):
         cmd.add_argument("project", type=Path)
     step.add_argument("stage", choices=STAGES)
+    step.add_argument("--no-papers", action="store_true", help="Skip local PDF lookup")
     step.add_argument(
         "--atlas",
         nargs="+",
@@ -478,7 +488,13 @@ def main():
             raise ValueError("No project plan. Run replan to adopt a skill plan.")
         if cmd == "step":
             return show_step(
-                project, previous, args.stage, args.json, args.candidate, args.atlas
+                project,
+                previous,
+                args.stage,
+                args.json,
+                args.candidate,
+                args.atlas,
+                not args.no_papers,
             )
     marketplace = args.marketplace.expanduser()
     registry = registry_at(marketplace)

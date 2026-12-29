@@ -35,6 +35,8 @@ Forge 还从以下三个来源借鉴适合科研的做法，写成内置提示�
 
 ## 科研工作流
 
+[本地全文检索](docs/papers.md)支持从页级索引定位公式、实验、附录和局限。配置论文库后，`step` 可在 `directions` 和 `evidence` 给出原文页码、摘录与同篇补读建议。使用 `--no-papers` 可跳过本地检索。
+
 以优化器为例，可以用 `aris:formula-derivation` 推导更新规则，再把 `orchestra-ai-research:ml-training-recipes` 与 `aris:experiment-plan` 放在同一个设计步骤。若要判断某个状态变量的贡献，只需为这一步追加 `aris:ablation-planner`。
 
 ```mermaid

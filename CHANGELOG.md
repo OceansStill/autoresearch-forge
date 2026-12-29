@@ -1,5 +1,10 @@
 # AutoResearch Forge changes
 
+## Unreleased
+
+- Search [local papers](docs/papers.md) by page with `forge.py papers`. Find formulas, experiments, appendices and limitations, check PDF hashes and distinguish matching excerpts from suggested reading.
+- Configure an optional local library for `directions` and `evidence`. Use `step --no-papers` to skip retrieval. The repository includes an English and Chinese term map for looped transformers.
+
 ## 3.10.0
 
 - Use the weakest proposal criterion to change a design step. Try another way to derive the mechanism after a failed edit. The private author brief stays bounded.

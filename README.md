@@ -35,6 +35,8 @@ See the [design credits](NOTICE.md#workflow-design-credits) and [Forge prompt de
 
 ## Research workflow
 
+[Local paper search](docs/papers.md) finds formulas, experiments, appendices and limitations in a page index. With a library configured, `step` can show page references and excerpts during `directions` and `evidence`. Use `--no-papers` to skip the lookup.
+
 For the optimizer question, derive the update rule with `aris:formula-derivation`. Combine `orchestra-ai-research:ml-training-recipes` and `aris:experiment-plan` in one design step. To isolate the effect of one state variable, add `aris:ablation-planner` to that step.
 
 ```mermaid
