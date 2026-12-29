@@ -223,3 +223,235 @@ class PaperTests(unittest.TestCase):
             self.assertIsNone(
                 papers.for_step(self.project, question("block"), "directions")
             )
+
+    def test_query_coverage_and_dated_update(self):
+        terms = self.library / "terms.json"
+        terms.write_text(json.dumps({"激活替换": ["activation patching"]}))
+        result = papers.search(self.library, "激活替换 量子噪声", terms=terms)
+        self.assertEqual(result["coverage"]["unmapped"], ["量子噪声"])
+        self.assertEqual(result["papers"][0]["passages"][0]["match"], "partial")
+        text = "激活替换\n\n2026-01-02 更新。archive/v2"
+        self.assertEqual(papers.question_text(text), "激活替换")
+        self.assertEqual(papers.question_text("two\n\ntopics"), "two\n\ntopics")
+
+    def test_evidence_roles_and_offsets(self):
+        self.pages[2] = (
+            "Table 3: Accuracy rose compared with the baseline after 10 steps."
+        )
+        self.index.unlink()
+        self.update_db()
+        book = papers.search(self.library, paper="1111.22222", evidence=True)["papers"][
+            0
+        ]
+        evidence = book["evidence"]
+        self.assertEqual(
+            set(evidence), {"experiment", "control", "formula", "limitations"}
+        )
+        self.assertEqual(evidence["control"]["metrics"], ["Accuracy"])
+        self.assertIn("10 steps", evidence["experiment"]["conditions"])
+        for row in evidence.values():
+            self.assertEqual(row["status"], "candidate")
+            self.assertEqual(
+                self.pages[row["page"] - 1][row["start"] : row["stop"]], row["anchor"]
+            )
+        with self.assertRaises(ValueError):
+            papers.search(self.library, paper="1111.22222", page=1, evidence=True)
+
+    def test_vectors_never_certify_a_literal_or_a_changed_file(self):
+        hit = (self.path, 2, 0, 12, 0.83)
+        with patch("forge_vectors.nearest", return_value=[hit]):
+            opts = dict(encoder="unused", vectors="unused")
+            report = papers.search(self.library, "unknown", **opts)
+            self.assertEqual(report["mode"], "hybrid")
+            source = report["papers"][0]
+            self.assertEqual(source["passages"][0]["match"], "semantic")
+            self.assertEqual(source["passages"][0]["anchor"], self.pages[1][:12])
+            self.assertEqual(source["ranks"], {"semantic": 1})
+            self.assertFalse(
+                papers.search(self.library, "unknown", kind="formula", **opts)["papers"]
+            )
+            self.assertFalse(
+                papers.search(self.library, "unknown", paper="1111.33333", **opts)[
+                    "papers"
+                ]
+            )
+            self.pdf.write_bytes(b"wrong")
+            self.assertFalse(papers.search(self.library, "unknown", **opts)["papers"])
+
+    def test_fallback_is_lexical_and_atomic(self):
+        clean = papers.search(self.library, "activation patching")
+        with patch(
+            "forge_vectors.nearest",
+            return_value=[(self.path, 4, 0, 14, 0.63), (self.path, 2, 0, 999, 0.5)],
+        ):
+            report = papers.search(
+                self.library, "activation patching", encoder="x", vectors="y"
+            )
+        self.assertEqual(report["mode"], "lexical")
+        self.assertTrue(report["warnings"])
+        self.assertEqual(report["papers"], clean["papers"])
+
+    def test_atomic_build_search_and_changed_model(self):
+        from types import SimpleNamespace
+        import forge_vectors
+
+        try:
+            import numpy as np
+        except ImportError:
+            self.skipTest("Optional vector backend")
+
+        class Dummy:
+            def encode(self, text):
+                return SimpleNamespace(
+                    ids=[int("interventions" in text)],
+                    offsets=[(0, len(text))],
+                    overflowing=[],
+                )
+
+        def embed(batch):
+            return np.array([[0, 1] if x[0] else [1, 0] for x in batch], dtype="<f4")
+
+        path = self.library / "vec"
+        cfg = dict(encoder="unused", vectors=path)
+        with patch.object(
+            forge_vectors, "load", return_value=(Dummy(), embed, "fixed")
+        ):
+            forge_vectors.build(self.library, "unused", path)
+            result = papers.search(self.library, "interventions", **cfg)
+            self.assertEqual(result["mode"], "hybrid")
+            self.assertEqual(
+                result["papers"][0]["ranks"], {"lexical": 1, "semantic": 1}
+            )
+            with sqlite3.connect(path) as db:
+                self.assertEqual(
+                    db.execute("select count(*) from spans where page=5").fetchone()[0],
+                    0,
+                )
+            original = path.read_bytes()
+            self.pdf.write_bytes(b"changed")
+            with self.assertRaises(ValueError):
+                forge_vectors.build(self.library, "unused", path)
+            self.assertEqual(path.read_bytes(), original)
+            self.pdf.write_bytes(b"fixture")
+            with self.assertRaises(ValueError):
+                forge_vectors.build(self.library, "unused", self.index)
+        with patch.object(
+            forge_vectors, "load", return_value=(Dummy(), embed, "updated")
+        ):
+            result = papers.search(self.library, "interventions", **cfg)
+            self.assertEqual(result["mode"], "lexical")
+            self.assertTrue(result["warnings"])
+
+    def test_snapshot_does_not_turn_unreviewed_text_into_results(self):
+        import forge_memory
+
+        memo = self.project / "reading.md"
+        memo.write_text("Some evidence")
+        mark = forge_memory.stamp(self.library.parent, memo)
+        reading = dict(
+            **mark,
+            title="Other work",
+            paper=None,
+            summary="patching",
+            scope="reading_only",
+        )
+        gate = self.project / "audit"
+        gate.write_text("v1")
+        note = dict(
+            **mark,
+            title="Measured patching",
+            scope="pilot",
+            verdict="no",
+            action="stop",
+            summary="No effect",
+            checks={"project/audit": sha256(b"v1").hexdigest()},
+        )
+        memory = self.library / "private.json"
+        forge_memory.save(
+            memory,
+            [reading, reading],
+            [dict(note, audit="warn"), dict(note, audit="fail", source="missing")],
+        )
+
+        def fetch():
+            return papers.search(self.library, "patching", memory=memory)
+
+        report = fetch()
+        self.assertFalse(report["warnings"])
+        self.assertEqual(len(report["memory"]["readings"]), 1)
+        self.assertEqual([v["audit"] for v in report["memory"]["lessons"]], ["warn"])
+        gate.write_text("revoked")
+        self.assertFalse(fetch()["memory"]["lessons"])
+        memo.write_text("changed")
+        self.assertFalse(fetch()["memory"]["readings"])
+        self.assertTrue(fetch()["warnings"])
+
+    def test_preserve_both_settings_and_check_page_and_hash(self):
+        import forge_memory
+
+        memo = self.project / "observation"
+        memo.write_text("Manually reviewed settings")
+        mark = forge_memory.stamp(self.library.parent, memo)
+        shared = dict(
+            mark,
+            paper="1111.22222",
+            pdf_sha256=self.digest,
+            metric="loss",
+            axis="history",
+        )
+        a = dict(
+            shared,
+            setting="with",
+            direction="higher",
+            finding="rose",
+            page=3,
+            anchor="Table 3",
+        )
+        b = dict(
+            shared,
+            setting="without",
+            direction="lower",
+            finding="fell",
+            page=4,
+            anchor="LIMITATIONS",
+        )
+        path = self.library / "memory.json"
+        forge_memory.save(path, [], observations=[a, b, dict(b, metric="accuracy")])
+        data = papers.search(self.library, axis="history", memory=path)
+        self.assertEqual(len(data["memory"]["comparisons"]), 1)
+        pair = data["memory"]["comparisons"][0]
+        self.assertEqual(pair["relation"], "opposite_estimates")
+        self.assertFalse(pair["same_setting"])
+        self.assertTrue(pair["requires_review"])
+        self.assertFalse(data["papers"])
+        for change in [dict(anchor="invented"), dict(pdf_sha256="wrong"), dict(page=1)]:
+            forge_memory.save(path, [], observations=[a, dict(b, **change)])
+            result = papers.search(self.library, "patching", memory=path)
+            self.assertFalse(result["memory"]["comparisons"])
+            self.assertTrue(result["warnings"])
+
+    def test_curated_pages_do_not_leak_into_search_scores(self):
+        import forge_memory
+
+        note = self.project / "anchor"
+        note.write_text("Reviewed")
+        item = dict(
+            forge_memory.stamp(self.library.parent, note),
+            paper="1111.22222",
+            pdf_sha256=self.digest,
+            page=2,
+            anchor="Block output",
+        )
+        path = self.library / "memory"
+        forge_memory.save(path, [], anchors=[item, dict(item, page=3)])
+        options = dict(memory=path, evidence=True)
+        with_refs = papers.search(self.library, "activation patching", **options)
+        raw = papers.search(self.library, "activation patching", evidence=True)
+        self.assertEqual(raw["papers"], with_refs["papers"])
+        self.assertEqual(with_refs["memory"]["checked_pages"], [item])
+        self.assertTrue(with_refs["warnings"])
+        self.assertFalse(
+            papers.search(self.library, "activation patching", memory=path)["memory"][
+                "checked_pages"
+            ]
+        )

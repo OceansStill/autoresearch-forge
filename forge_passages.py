@@ -128,3 +128,68 @@ def anchors(text, appendix, patterns):
         nearby = [m.group() for p in patterns if (m := p.search(span))]
         result[kind] = (strength(center), span, matched, nearby)
     return result
+
+
+# These are extraction cues, never assignments of treatment or control.
+CONTROL = re.compile(
+    r"\b(?:compared (?:to|with)|baseline(?:s)?|control (?:group|condition|model)|"
+    r"matched (?:compute|budget|parameters)|holding .*? fixed|ablation(?:s)?|"
+    r"with and without|versus|vs\.)\b",
+    re.I,
+)
+LABEL = re.compile(r"\b(?:Table|Figure|Fig\.|Eq\.)\s*[A-Z]?\d+(?:\.\d+)?\b", re.I)
+METRIC = re.compile(
+    r"\b(?:accuracy|perplexity|PPL|NLL|loss|AUC|precision|recall|F1|"
+    r"throughput|latency|confidence interval|standard deviation)\b",
+    re.I,
+)
+DETAIL = re.compile(
+    r"\b\d[\d,.]*\s*(?:%|[KMGBT]?(?:\s*(?:tokens|parameters))|"
+    r"seeds?|steps?|layers?|epochs?|runs?|iterations?|loops?)(?!\w)",
+    re.I,
+)
+
+
+def extract(rows, patterns, preferred=()):
+    """Select one source span per role. Coordinates refer to the indexed PDF page."""
+    full = dict(rows)
+    best = {}
+    for page, text, appendix in sections(rows):
+        base = full[page].index(text)
+        for kind, cue in {**CUES, "control": CONTROL}.items():
+            for hit in cue.finditer(text):
+                left = max(0, hit.start() - 135)
+                right = min(len(text), hit.end() + 235)
+                span = text[left:right]
+                labels = list(dict.fromkeys(LABEL.findall(span)))
+                metrics = list(dict.fromkeys(METRIC.findall(span)))
+                details = list(dict.fromkeys(DETAIL.findall(span)))
+                strength = (
+                    sum(bool(p.search(span)) for p in patterns),
+                    page in preferred,
+                    int(
+                        kind == "formula"
+                        and bool(re.search(r"\(\d+[a-z]?\)", hit.group()))
+                    )
+                    + int(kind in ("experiment", "control") and bool(metrics))
+                    + int(kind in ("experiment", "control") and bool(details)),
+                )
+                if kind in best and strength <= best[kind][0]:
+                    continue
+                best[kind] = (
+                    strength,
+                    dict(
+                        page=page,
+                        start=base + left,
+                        stop=base + right,
+                        anchor=span,
+                        cue=hit.group(),
+                        appendix=appendix,
+                        labels=labels,
+                        metrics=metrics,
+                        conditions=details,
+                        matched_groups=strength[0],
+                        status="candidate",
+                    ),
+                )
+    return {name: row for name, (_, row) in best.items()}

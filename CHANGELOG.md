@@ -1,6 +1,12 @@
 # AutoResearch Forge changes
 
-## Unreleased
+## 3.11.0
+
+- Combine keyword ranking with an optional offline multilingual encoder. Keep vector matches separate from literal excerpts, report unmapped concepts and fall back to lexical search on a stale index.
+- Extract page-backed formula, experiment, control and limitation candidates with offsets. Recheck the PDF before interpreting a result.
+- Share selected paper notes and reviewed lessons through a private snapshot. Inspect conflicting estimates on the same axis and metric with both settings and original pages.
+- Evaluate document and page ranking with a [separate labeled query set](docs/papers.md#measure-retrieval). Companion pages earn no credit. The private corpus and model files stay outside the repository.
+- Rebuild the marketplace. Existing plans including 3.10 remain readable. No new upstream pins or active evolution policies.
 
 - Search [local papers](docs/papers.md) by page with `forge.py papers`. Find formulas, experiments, appendices and limitations, check PDF hashes and distinguish matching excerpts from suggested reading.
 - Configure an optional local library for `directions` and `evidence`. Use `step --no-papers` to skip retrieval. The repository includes an English and Chinese term map for looped transformers.

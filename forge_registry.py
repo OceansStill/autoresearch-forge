@@ -6,7 +6,7 @@ import re
 from typing import NamedTuple
 
 
-VERSION = "3.10.0"
+VERSION = "3.11.0"
 CATALOG = Path(__file__).resolve().parent / "catalog/skills.tsv"
 CAPABILITIES = (
     "discovery",
