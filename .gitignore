@@ -1,4 +1,5 @@
 /build/
+.forge-local/
 /.assemble-*/
 /dist/
 __pycache__/

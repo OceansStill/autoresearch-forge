@@ -347,6 +347,7 @@ def validate_plan(plan):
         "3.8.0",
         "3.9.0",
         "3.10.0",
+        "3.11.0",
         VERSION,
     } or plan["workflow"] not in (
         *RECIPES,

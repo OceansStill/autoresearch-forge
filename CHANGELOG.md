@@ -1,5 +1,12 @@
 # AutoResearch Forge changes
 
+## 3.12.0
+
+- Coordinate independent research sessions with a [private local board](docs/team.md), optional conversation bindings, per-project updates and receipts. Follow changed and withdrawn evidence through dependent papers.
+- [Register plans](docs/team-runs.md) under a writer lock. Detect duplicate work, shared samples and prior development exposure. Support declared replications and separate execution controls.
+- [Freeze manuscript files](docs/manuscripts.md), choose parents, combine selected files, compare multiple versions and record attributed provisional reviews. Keep independent drafts private.
+- Rebuild the marketplace. The catalog and upstream revisions are unchanged. Plans through 3.11 remain readable. Replanning preserves the previous stock guide. Keep active evolution cohorts on the version that created them.
+
 ## 3.11.0
 
 - Combine keyword ranking with an optional offline multilingual encoder. Keep vector matches separate from literal excerpts, report unmapped concepts and fall back to lexical search on a stale index.

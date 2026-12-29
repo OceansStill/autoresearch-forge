@@ -537,7 +537,7 @@ def display(report):
         print(f"  Metadata only · {book['arxiv']} · {book['title']}")
 
 
-def for_step(project, plan, name):
+def for_step(project, plan, name, *, shared=True):
     root = os.environ.get("FORGE_PAPERS")
     scope = os.environ.get("FORGE_PAPER_PROJECTS")
     if not root or name not in {"directions", "evidence"}:
@@ -567,7 +567,7 @@ def for_step(project, plan, name):
             encoder=os.environ.get("FORGE_ENCODER"),
             vectors=os.environ.get("FORGE_VECTORS"),
             evidence=name == "evidence",
-            memory=os.environ.get("FORGE_PAPER_MEMORY"),
+            memory=os.environ.get("FORGE_PAPER_MEMORY") if shared else None,
         )
         del report["groups"]
         report["coverage"]["unmapped_count"] = len(report["coverage"].pop("unmapped"))

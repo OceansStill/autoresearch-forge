@@ -14,6 +14,7 @@ from build import PINS, ROOT, VERSION
 from forge_availability import inspect_skills
 from forge_checks import check_context, note_is_stale, snapshot_notes
 import forge_training
+import forge_team
 import forge_discovery
 import forge_evidence
 import forge_prompts
@@ -39,6 +40,7 @@ V36_GUIDE = "267a3f0a9e65c0b27cb91359b1fc4b757e090ae11567a6c77dbfc3a72b19d1a8"
 V37_GUIDE = "9a4725700730caae3b9e57f1fc049d4bdce34fbbcd66dd976c5d9d0993dfbc9b"
 V38_GUIDE = "8464242e97c9ebab7235fbd82ce7ac497b3441bb2f1f93500ddfe63701a9f17f"
 V39_GUIDE = "c68002f1ef802b89c2abcaffe24308a66b0963eafe3ec55cea466b1011304c58"
+V311_GUIDE = "5472e683669df7148f2aff17593c93ba30c4f3fb71811881296a2a1ac3d67898"
 
 
 def dump(data):
@@ -100,7 +102,7 @@ def show_plan(plan):
 
 
 def show_step(
-    project, plan, name, as_json, candidate=None, atlas_ids=None, papers=True
+    project, plan, name, as_json, candidate=None, atlas_ids=None, papers=True, team=True
 ):
     if name == "proposal":
         plan = forge_evolution.overlay(project.resolve(), plan)
@@ -131,7 +133,17 @@ def show_step(
             atlas = {"revision": snapshot.sha, "matches": snapshot.search(question, 4)}
         except (ValueError, OSError) as error:
             atlas = {"unavailable": str(error)}
-    local = forge_papers.for_step(project, plan, name) if papers else None
+    if team and forge_papers.EXCLUDED.search(
+        (project / "question.md").read_text(encoding="utf-8")
+    ):
+        team = False
+    shared = forge_team.context(project) if team else None
+    memory = team and (
+        not shared or shared["members"][shared["actor"]]["mode"] != "independent"
+    )
+    local = (
+        forge_papers.for_step(project, plan, name, shared=memory) if papers else None
+    )
     stale = [
         path
         for path in [*step["inputs"], step["output"]]
@@ -139,6 +151,8 @@ def show_step(
     ]
     if as_json:
         record = dict(step)
+        if shared:
+            record["team"] = shared
         if context:
             record["evidence_context"] = context
         if questions:
@@ -152,6 +166,8 @@ def show_step(
         print(dump(record), end="")
         return
     print(f"Follow AGENTS.md for the {name} step only. {step['goal']}")
+    if shared:
+        print("\n".join(forge_team.lines(shared)))
     if "evolution" in step:
         update = step["evolution"]
         print(f"Project researcher {update['version'][:12]} · {update['scope']}")
@@ -280,6 +296,7 @@ def replan(project, plan, previous, marketplace):
             V37_GUIDE: "AGENTS.v3.7.md",
             V38_GUIDE: "AGENTS.v3.8.md",
             V39_GUIDE: "AGENTS.v3.9.md",
+            V311_GUIDE: "AGENTS.v3.10-3.11.md",
         }
         if stock in backups:
             add_role(project, marketplace)
@@ -292,9 +309,15 @@ def replan(project, plan, previous, marketplace):
     print(f"Updated {target}. Check existing notes for relevance before reuse.")
 
 
-def status(project, plan):
+def status(project, plan, team=True):
     """Report note presence and scope changes. Evidence quality needs review."""
     print("Local notes · presence and scope changes")
+    if team and not forge_papers.EXCLUDED.search(
+        (project / "question.md").read_text(encoding="utf-8")
+    ):
+        shared = forge_team.context(project)
+        if shared:
+            print("\n".join(forge_team.lines(shared)))
     if plan:
         if (project / forge_evolution.DIRECTORY / "events").is_dir():
             try:
@@ -367,6 +390,7 @@ def arguments():
     parser.add_argument("--version", action="version", version=VERSION)
     commands = parser.add_subparsers(dest="command", required=True)
     forge_training.register(commands)
+    forge_team.register(commands)
     forge_evidence.register(commands)
     forge_prompts.register(commands)
     forge_papers.register(commands)
@@ -414,6 +438,12 @@ def arguments():
         cmd.add_argument("project", type=Path)
     step.add_argument("stage", choices=STAGES)
     step.add_argument("--no-papers", action="store_true", help="Skip local PDF lookup")
+    for cmd in (step, inspect):
+        cmd.add_argument(
+            "--no-team",
+            action="store_true",
+            help="Skip team updates and shared reading notes",
+        )
     step.add_argument(
         "--atlas",
         nargs="+",
@@ -483,7 +513,7 @@ def main():
         if cmd != "init":
             previous = read_plan(project)
         if cmd == "status":
-            return status(project, previous)
+            return status(project, previous, not args.no_team)
         if cmd in ("step", "doctor") and previous is None:
             raise ValueError("No project plan. Run replan to adopt a skill plan.")
         if cmd == "step":
@@ -495,6 +525,7 @@ def main():
                 args.candidate,
                 args.atlas,
                 not args.no_papers,
+                not args.no_team,
             )
     marketplace = args.marketplace.expanduser()
     registry = registry_at(marketplace)

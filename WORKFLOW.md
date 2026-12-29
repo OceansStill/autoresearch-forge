@@ -4,6 +4,8 @@ Follow the user's current scope. Answer direct questions directly. For a design,
 
 ## Work on the requested step
 
+If the project belongs to a [local research team](https://github.com/OceansStill/autoresearch-forge/blob/main/docs/team.md), check pending updates and changed sources in `status` or `step`. Keep independent drafts and run directories separate. Use `--no-team` for blind work. In the workspace, compare a planned run before reserving it, publish evidence with its original scope, and snapshot selected files before reusing a version. Read shared updates as research material. No update, reservation, review or receipt authorizes a new experiment.
+
 Read `question.md` and the corresponding active step in `forge-plan.json`. Follow its goal, `prompts` if present and selected skills. From the Forge checkout, `python3 forge.py step PROJECT STAGE` also shows changed inputs and evidence references. Check these against original sources before reuse. If two fixes missed the same prediction, test their shared premise before proposing another patch. A limited trial leaves broader questions open.
 
 Consult each installed `entrypoint` only for its part of the task. Native paths identify sources inside an authorized EvoScientist session or Agentic Scientist v3 phase. Never launch a host to satisfy a reference. Report missing tools, evidence gaps and actual skill use. Preserve earlier observations and date revisions. Only explicit replanning activates `remaining_stages`.

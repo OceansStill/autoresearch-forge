@@ -1,10 +1,12 @@
 # ![AutoResearch Forge](docs/assets/forge-banner.webp)
 
-**v3.11.0 · Choose skills for a research question and combine them across plugins in the same step.**
+**v3.12.0 · Choose skills for a research question and combine them across plugins in the same step.**
 
 [中文说明](README.zh-CN.md) · [Recursive improvement](#recursive-improvement) · [Idea Spark](#idea-spark) · [Forge Atlas](#forge-atlas) · [Workflow design sources](#workflow-design-sources) · [Research workflow](#research-workflow) · [Install](#build-and-install) · [Try a project](#try-a-project) · [Changes](CHANGELOG.md) · [Cite Forge](CITATION.cff) · [BibTeX](references.bib) · [Credits](NOTICE.md) · [Licensing](LICENSE.md)
 
 Suppose an optimizer wins early in training and falls behind later. What would distinguish a better update rule from a learning rate that simply suits the first few steps? Forge gives Codex tools to develop competing explanations, check related work, design a matched test and remember what the result actually showed.
+
+**New in v3.12**　[Coordinate research sessions](docs/team.md) across separate working directories. [Check experiments for overlap](docs/team-runs.md), [compare manuscript branches](docs/manuscripts.md) and trace a withdrawn observation to every affected version.
 
 **New in v3.11**　[Search a private library](docs/papers.md) with keywords and optional multilingual embeddings. Inspect page-level formulas, controls and limitations. Compare opposing estimates with both experimental settings visible. Evaluate retrieval on your own labeled pages.
 
