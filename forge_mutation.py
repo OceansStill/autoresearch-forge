@@ -90,6 +90,30 @@ _FOCUS = {
         "A missed or unresolved prediction suggests a need for more distinct alternatives.",
         "Start with two explanations that fit the same observation for different reasons.",
     ),
+    "process-coverage": _Focus(
+        "separate-predictions",
+        "Test a proposed coverage check before interpreting a comparison.",
+        "Count cases that satisfy every eligibility condition together. Specify the minimum "
+        "count needed to distinguish the rival predictions.",
+    ),
+    "process-positive_control": _Focus(
+        "separate-predictions",
+        "Test whether a positive control can reveal an insensitive measurement.",
+        "Give a positive control with a known response. Specify which result would leave "
+        "a null comparison uninterpretable.",
+    ),
+    "process-control": _Focus(
+        "separate-predictions",
+        "Test a proposed check on the comparison itself.",
+        "Derive a matched control that removes only the proposed operation. Predict what "
+        "would expose an unintended shortcut.",
+    ),
+    "process-balance": _Focus(
+        "separate-predictions",
+        "Test a proposed check on balance between comparison groups.",
+        "Identify a nuisance variable that could mimic the prediction. Specify a balance "
+        "test and a stopping condition before interpreting the difference.",
+    ),
     "narrow-search": _Focus(
         "transfer-structure",
         "A strategy revision suggests testing whether the search transfers across settings.",
@@ -103,7 +127,7 @@ _FOCUS = {
 }
 
 
-def _bind(src, lessons, records):
+def _bind(src, lessons, records, *, prospective):
     """Pin dependencies too, without treating related lessons as new observations."""
     pending = list(lessons)
     seen = set()
@@ -116,9 +140,13 @@ def _bind(src, lessons, records):
         if (
             not event
             or event["kind"] != "learn"
-            or not _current(src.root, event)
+            or not _current(src.root, event, prospective=prospective)
             or event.get("_pending_conflicts")
         ):
+            if event and "process_rule" in event and prospective:
+                raise ValueError(
+                    "Prospective evolution requires a current, retained process candidate"
+                )
             raise ValueError("Select current Wiki lesson IDs from evidence list")
         allowed = {
             "derived",
@@ -130,6 +158,8 @@ def _bind(src, lessons, records):
         }
         if event.get("test_rationale") and event.get("native_task"):
             allowed.update({"native_index", "imported", "final_evaluation=qualified"})
+        if "process_rule" in event:
+            allowed.add("process_only")
         blocked = [
             flag
             for flag in event["limits"]
@@ -141,9 +171,12 @@ def _bind(src, lessons, records):
         bind_lesson(src, event)
         pending.extend(event.get("parents", {}))
         pending.extend(item["id"] for item in event.get("_updates", []))
+    return any("process_rule" in records[key] for key in seen)
 
 
 def _signal(event):
+    if "process_rule" in event:
+        return "process-" + event["process_rule"]
     flags = set(event["limits"])
     if flags & {"undertrained", "horizon_sensitive"} or any(
         flag.startswith("window=") for flag in flags
@@ -159,7 +192,7 @@ def _signal(event):
     return "missing-operation"
 
 
-def diagnose(project: Path, lessons: list[str]) -> dict:
+def diagnose(project: Path, lessons: list[str], *, prospective=False) -> dict:
     """Suggest a process change. Keep scoped records separate except for matched misses."""
     if (
         not lessons
@@ -170,7 +203,7 @@ def diagnose(project: Path, lessons: list[str]) -> dict:
         raise ValueError("Choose one or more distinct Wiki lesson IDs")
     src = Sources(project.expanduser().resolve())
     records = {event["id"]: event for event in _events(src.root)}
-    _bind(src, lessons, records)
+    project_local = _bind(src, lessons, records, prospective=prospective)
     selected = [records[key] for key in lessons]
     witnesses = {_signal(event): [event["id"]] for event in selected}
     pairs = []
@@ -179,19 +212,22 @@ def diagnose(project: Path, lessons: list[str]) -> dict:
         witnesses["shared-premise"] = pairs[-1]
     signals = [name for name in _FOCUS if name in witnesses]
     first = signals[0]
-    ranking = [_FOCUS[name].operator for name in signals]
+    ranking = list(dict.fromkeys(_FOCUS[name].operator for name in signals))
     refs = []
     for key in witnesses[first]:
         row = records[key]
         kinds = ", ".join(sorted(set(row["source_types"].values())))
         refs.append(f"{key} ({row['status']}, {kinds})")
-    return dict(
+    result = dict(
         lessons=list(lessons),
         signal=first,
         rationale=f"{' + '.join(refs)}. {_FOCUS[first].rationale}",
         ranking=ranking + [op for op in OPERATORS if op not in ranking],
         files=src.files,
     )
+    if project_local:
+        result["project_local"] = True
+    return result
 
 
 _CONSTRAINTS = (

@@ -220,6 +220,7 @@ def lesson_brief(src, key):
     )
     if (
         not event
+        or "process_rule" in event
         or not _current(src.root, event)
         or event.get("_pending_conflicts")
         or {"synthetic", "synthetic_unknown"} & set(event["limits"])

@@ -128,6 +128,7 @@ def _protocol():
             "evolution",
             "policy",
             "mutation",
+            "lesson_bridge",
             "evo_review",
             "comparison",
             "evidence",
@@ -270,7 +271,7 @@ class History:
             return
         trial = self.trials[name]
         try:
-            _verify_trial(self.root, trial)
+            _verify_trial(self.root, trial, prospective=self.config["prospective"])
             if name in self.regressions:
                 _check_followup(self, self.regressions[name])
             if trial["kind"] == "meta":
@@ -353,6 +354,10 @@ def _borrow(h, project, signal, selected=None):
     materials = set()
     for key in other.checked:
         trial = other.trials[key]
+        if trial["diagnosis"].get("project_local"):
+            raise ValueError(
+                "A selector that relies on team process evidence stays in its project"
+            )
         if trial.get("origin"):
             seen.update(trial["origin"]["questions"])
             materials.update(trial["origin"]["materials"])
@@ -444,11 +449,14 @@ def _cards(trial):
                 yield key, _card(panel[role])
 
 
-def _verify_trial(root, trial):
+def _verify_trial(root, trial, *, prospective):
     from forge_mutation import diagnose
 
     diagnosis = trial["diagnosis"]
-    if diagnose(root.parent, diagnosis["lessons"]) != diagnosis:
+    if (
+        diagnose(root.parent, diagnosis["lessons"], prospective=prospective)
+        != diagnosis
+    ):
         raise ValueError("Diagnosis changed. Recheck lessons and audits.")
     for key, body in _cards(trial):
         path = _inside(root, Path("versions") / trial["name"] / key / "SKILL.md")
@@ -469,7 +477,9 @@ def _propose(h, args, registry):
         raise ValueError("Finish the pending trial and choose a new short trial name")
     if h.spent >= len(h.config["batches"]):
         raise ValueError("No unused batch in this cohort")
-    diagnosis = diagnose(h.root.parent, args.lesson)
+    diagnosis = diagnose(
+        h.root.parent, args.lesson, prospective=h.config["prospective"]
+    )
     parent = h.researcher
     gen = parent["generation"] + 1
 

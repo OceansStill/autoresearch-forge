@@ -1,10 +1,12 @@
 # ![AutoResearch Forge](docs/assets/forge-banner.webp)
 
-**v3.13.0 · 按研究问题挑选技能，把不同插件的技能组合在同一步。**
+**v3.14.0 · 按研究问题挑选技能，把不同插件的技能组合在同一步。**
 
 [English](README.md) · [递归自进化](#递归自进化) · [Idea Spark](#idea-spark) · [Forge Atlas](#forge-atlas) · [工作流设计来源](#工作流设计来源) · [科研工作流](#科研工作流) · [构建和安装](#构建和安装) · [试用项目](#试用一个研究项目) · [更新记录](CHANGELOG.md) · [引用 Forge](CITATION.cff) · [BibTeX](references.bib) · [作者与改动声明](NOTICE.md) · [许可说明](LICENSE.md)
 
 假设一个新优化器在训练初期领先，随后却落后了。是更新规则本身有优势，还是学习率恰好适合最初几步？可以让 Codex 提出竞争解释，查找最接近的论文，设计能区分两种解释的实验，并把证据保留给下次研究。
+
+**v3.14 更新**　[从已审计的实验中改进研究策略](docs/field-learning.md)。例如，发现多个筛选条件同时满足时样本不足，可以提议提前估计有效样本数和不确定区间。历史回放只做诊断。独立留出和新项目影子评测都必须减少漏报且不增加误报，项目负责人才能保留这条建议。
 
 **v3.13 更新**　[追踪每条主张并综合多个研究分支](docs/claims.md)，把实验完成、审计结果与具体科学结论分开。可[构造反例和筛选判别对照](docs/rivals.md)，[检查正控、配对和有效样本覆盖](docs/feasibility.md)，提交前[复核实验版本与样本](docs/team-runs.md)。
 
@@ -131,6 +133,7 @@ flowchart TD
 - `evolve propose --auto` 从核验过的评审中找到失分项，针对原创性、预测、问题重要性或可行性修改构思步骤。也可以[试用审过的 EvoScientist AutoSkills 草案](docs/autoskills.md)。
 - `evolve propose --from-project` 可借用另一个项目针对同类问题保留的策略。两种策略各从两个起点生成构思技能，每组作者在独立上下文中回答相同题目。两组盲评都通过后，新策略生成的研究版本还要另用一批新题与当前版本比较。
 - 默认只演练。只有在 `evolve init` 时显式加 `--prospective` 才会影响该项目的 `step proposal` 和之后新建的非历史 Idea Spark 作者材料。模型作答和评审由宿主组织，既有插件和评分规则保持不变。
+- 用 [团队经验](docs/lesson-bridge.md) 生成仅限原项目的构思策略候选。要用于实际构思，还需明确保留设计建议并另行通过构思盲评。
 
 **验证结果**　`python3 -m evals.evolution` 用 18 道预设题演练六轮选择和三次回滚。另一次[公开 AutoML 成绩回放](docs/replay.md)覆盖 104 个任务，两次修改均未通过。最后 19 个保留任务族中，系统和固定基线选择了同一种方法。科研创造力能否提高仍需独立检验。
 
@@ -352,7 +355,7 @@ python3 forge.py doctor ../architecture-study --stage design
 - 原生技能须在相应应用的授权会话或实验阶段使用。目录中的宿主入口仅标明访问方式。Forge 不会为某个内部技能启动整个实验，也不会自动同步私人历史。若缺少可选运行环境，可按下方说明安装，或用 `--use evidence=aris:research-lit` 调整此例。
 - 在 `../architecture-study` 启动 `codex` 后，可以请它“按照 forge-plan.json，只做 design，给出配平训练预算和区分机制的消融，不启动训练”。项目默认通过 `.gitignore` 忽略全部内容，分享前请检查实际文件。
 
-**旧项目迁移**。`status` 支持 v2、v3.0、v3.1、v3.2、v3.3、v3.4、v3.5、v3.6、v3.7、v3.8、v3.9 和 v3.10。已有自进化评测请在原版本上继续。核对自选技能后，用 `replan PROJECT --workflow auto` 采用新版默认组合并备份未修改的旧版指引。v3 的自定义指引保留原样。无计划且有自定义指引的旧项目需手动合并。新项目会写入 ARIS 只读角色文件。
+**旧项目迁移**。`status` 支持 v2、v3.0、v3.1、v3.2、v3.3、v3.4、v3.5、v3.6、v3.7、v3.8、v3.9、v3.10、v3.11、v3.12 和 v3.13。已有自进化评测请在原版本上继续。核对自选技能后，用 `replan PROJECT --workflow auto` 采用新版默认组合并备份未修改的旧版指引。v3 的自定义指引保留原样。无计划且有自定义指引的旧项目需手动合并。新项目会写入 ARIS 只读角色文件。
 
 ## 额外运行环境
 
@@ -386,7 +389,7 @@ python3 "$v3" doctor
 
 ## 引用和署名
 
-> Yijia Li (CUHK-SZ). *AutoResearch Forge*, version 3.13.0, 2026. [GitHub](https://github.com/OceansStill/autoresearch-forge)
+> Yijia Li (CUHK-SZ). *AutoResearch Forge*, version 3.14.0, 2026. [GitHub](https://github.com/OceansStill/autoresearch-forge)
 
 引用 Forge 时，请使用 [references.bib](references.bib) 中的 `autoresearchforge` 条目或 [CITATION.cff](CITATION.cff)，并同时引用实际使用的上游论文和软件。再分发前请查看[改动声明](NOTICE.md)与[各组件许可](LICENSE.md)。
 

@@ -2,6 +2,8 @@
 
 Suppose several proposals explain an observation but leave the new computation unspecified. Forge can generate a local skill that asks its author to derive a missing intermediate quantity. If that intervention loses on new questions, a second contest tests a change in **how Forge chooses interventions**. Both selectors extend the same current researcher, then each extends a second shared design. Each pair faces its own unused questions. Winning both comparisons changes how Forge proposes the next skill. Its offspring must still beat the incumbent researcher on another batch.
 
+For a lesson from a completed run, [evaluate the diagnostic](field-learning.md) and [connect the observation to a proposal trial](lesson-bridge.md). The two comparisons have separate outcomes.
+
 ## Run the software rehearsal
 
 After [building the marketplace](../README.md#build-and-install), run from the checkout.

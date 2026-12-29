@@ -2,6 +2,8 @@
 
 Three conversations can each conduct experiments, investigate a different mechanism and develop a manuscript. One session might own two projects. A member name identifies a workspace participant, with no permanent role or lead. Forge keeps a local board, explicit evidence links and frozen versions. Each participant continues to edit its own project files.
 
+After an audited run, [test improvements to research practice](field-learning.md) with separate decisions for replay, evaluation and adoption.
+
 For statement-level evidence, read [claims and synthesis](claims.md). For experiment design, compare [rival explanations](rivals.md) and [check a pilot](feasibility.md).
 
 ## Try a small example

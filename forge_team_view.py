@@ -239,6 +239,8 @@ def lines(report, limit=6):
     if not report["actor"]:
         yield "  Choose team --as NAME board for that member’s updates."
         return
+    for item in report.get("design_guidance", []):
+        yield f"  Design suggestion · {item['id']} · {item['guidance']}"
     for run in report.get("runs", []):
         yield f"  {run['actor']} · {run['run_id']} · {run['status']}"
         for warning in run.get("warnings", []):

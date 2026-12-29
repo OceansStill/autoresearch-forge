@@ -139,7 +139,7 @@ def show_step(
         (project / "question.md").read_text(encoding="utf-8")
     ):
         team = False
-    shared = forge_team.context(project) if team else None
+    shared = forge_team.context(project, design=(name == "design")) if team else None
     memory = team and (
         not shared or shared["members"][shared["actor"]]["mode"] != "independent"
     )

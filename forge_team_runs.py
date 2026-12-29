@@ -39,6 +39,13 @@ def add_commands(subparsers):
             parser.add_argument("run_id")
         if name == "finish-run":
             parser.add_argument(
+                "--pilot-plan", help="Historical pilot linked to --learn-project"
+            )
+            parser.add_argument(
+                "--learn-project",
+                help="Index check candidates for this project on completion",
+            )
+            parser.add_argument(
                 "--status", choices=("completed", "failed", "withdrawn"), required=True
             )
         else:

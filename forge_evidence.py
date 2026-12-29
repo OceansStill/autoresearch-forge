@@ -244,6 +244,8 @@ def _audit(src, audit):
                     # ARIS accepts arbitrary files, including arrays of results.
                     pass
             origins = {_source_type(path, data), _arena_origin(src, key, data or {})}
+            if "process_candidate" in origins:
+                raise ValueError("A process candidate is not an audited observation")
             limits.update(origins & LOCAL_ONLY)
     return dict(
         status=status,
@@ -507,6 +509,10 @@ def _source_type(path, data=None):
         return "synthetic_unknown"
     if "synthetic" in data and type(data["synthetic"]) is not bool:
         return "synthetic_unknown"
+    if data.get("kind") == "process_candidate" or (
+        data.get("kind") == "learn" and "process_rule" in data
+    ):
+        return "process_candidate"
     if "integrity_status" in data:
         return "aris_audit"
     if data.get("kind") in ("learn", "review") and "files" in data:
@@ -759,6 +765,8 @@ def _lineage(src, event, records):
         data = src.read(key) if path.suffix.lower() == ".json" else None
         kind = _source_type(path, data)
         data = data or {}
+        if kind == "process_candidate" and "process_rule" not in event:
+            raise ValueError("Use a process candidate only with evolve propose")
         if legacy and kind == "study_report":
             limits.add("comparison_unknown")
         origin = _arena_origin(src, key, data)
@@ -891,7 +899,7 @@ def _events(root):
     return records
 
 
-def _current(root, event):
+def _current(root, event, *, prospective=False):
     if (
         event.get("_superseded_by")
         or event.get("_changed_parent")
@@ -901,6 +909,11 @@ def _current(root, event):
     if event["kind"] == "learn" and any("backend" not in run for run in event["runs"]):
         # Old lessons could promote a synthetic trial receipt. Rebind the report.
         return False
+    if "process_rule" in event:
+        from forge_lesson_bridge import is_current
+
+        if not is_current(root, event, prospective=prospective):
+            return False
     if (
         event["kind"] in {"spark", "review", "candidate"}
         or event.get("track")
@@ -909,6 +922,7 @@ def _current(root, event):
         or event.get("claim_id")
         or event.get("parents")
         or event.get("audits")
+        or "process_rule" in event
     ):
         plan = _read(_inside(root, "forge-plan.json"))
         if event["workflow"] != plan["workflow"]:
@@ -1149,7 +1163,7 @@ def _append(path, marker, text):
             stream.flush()
 
 
-def _save(root, kind, data, src):
+def _save(root, kind, data, src, *, announce=True):
     now = datetime.now(timezone.utc).isoformat()
     plan = _read(_inside(root, "forge-plan.json"))
     event = dict(
@@ -1168,7 +1182,9 @@ def _save(root, kind, data, src):
         key,
         f"\n- {now} · Forge {kind} [{key}](forge/{key}.json) · {data['status']}\n",
     )
-    print(f"{key}  {kind}  {data['status']}")
+    if announce:
+        print(f"{key}  {kind}  {data['status']}")
+    return key
 
 
 def save_atlas(project, data, body):
@@ -1210,6 +1226,7 @@ def _export(root, args):
     )
     if (
         not event
+        or "process_rule" in event
         or not _current(root, event)
         or event.get("_pending_conflicts")
         or not LOCAL_ONLY.isdisjoint(event["limits"])
@@ -1437,7 +1454,8 @@ def _lesson_track(args, src, data):
 
 
 def _step_entries(root, records, kind):
-    entries = [e for e in records if e["kind"] == kind]
+    # Field lessons enter the proposal workflow only through evaluated evolution.
+    entries = [e for e in records if e["kind"] == kind and "process_rule" not in e]
     if kind == "atlas":
         return entries[-1:]
     groups = {}

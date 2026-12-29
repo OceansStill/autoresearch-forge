@@ -1,5 +1,11 @@
 # AutoResearch Forge changes
 
+## 3.14.0
+
+- [Extract candidate design checks](docs/field-extraction.md) for coverage, positive controls, controls and balance from completed, audited runs. Keep warnings for review and quarantine unusable sources.
+- [Test decisions on held-out designs and in a new project](docs/field-learning.md). Pin inputs and predictions, require peer assessment, and compare errors and abstentions using a [fixed evaluator](docs/field-evaluation.md). Historical replay remains descriptive.
+- Retain a project-local design suggestion explicitly, withdraw it or revise a false alarm using fresh cases. [Export a process lesson](docs/lesson-bridge.md) for a separate proposal comparison. Existing plans through 3.13 remain readable.
+
 ## 3.13.0
 
 - [Index numbered manuscript claims](docs/claims.md) against audit findings. Surface changed evidence, separate working copies from snapshots and carry rechecks through descendants.

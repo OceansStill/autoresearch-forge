@@ -6,6 +6,8 @@ the intervention, or declare a replication. Forge compares declarations in one
 local team board. These commands never execute a plan, submit a job, reserve
 compute or cancel work in a scheduler.
 
+When a run finishes, you can [extract process lessons](field-learning.md) in the same transaction with `finish-run RUN --status completed --learn-project PROJECT`.
+
 ## Try an isolated example
 
 Run the blocks from the Forge checkout in one shell. This walkthrough uses

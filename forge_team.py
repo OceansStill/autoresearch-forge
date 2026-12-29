@@ -128,8 +128,10 @@ def register(commands):
     import forge_team_runs
     import forge_manuscripts
     import forge_claims
+    import forge_field
     import forge_synthesis
 
+    forge_field.add_commands(actions)
     forge_claims.add_commands(actions)
     forge_synthesis.add_commands(actions)
 
@@ -357,6 +359,10 @@ def _dispatch(args, root, state):
         )
     if action == "audit":
         return audit(root, state, actor)
+    if getattr(args, "field_action", False):
+        import forge_field
+
+        return forge_field.run(args, root, state, actor)
     if action == "claims":
         from forge_claims import ledger
 
@@ -391,6 +397,22 @@ def _dispatch(args, root, state):
         import forge_team_runs
 
         result = forge_team_runs.run(args, root, state, actor)
+        if action == "finish-run" and args.pilot_plan and not args.learn_project:
+            raise ValueError("Use --pilot-plan with --learn-project")
+        if action == "finish-run" and args.learn_project:
+            import forge_field
+
+            if args.status != "completed":
+                raise ValueError("Only a completed run can propose a new check")
+            result["learning"] = forge_field.learn(
+                root,
+                state,
+                actor,
+                args.run_id,
+                args.learn_project,
+                plan=args.pilot_plan,
+                rules=getattr(args, "sample_rules", None),
+            )
         if args.write:
             event = _event(state, actor, "run", f"{action} {args.run_id}")
             if state["runs"][args.run_id].get("scope") == "independent":
@@ -423,7 +445,7 @@ def run(args):
     )
 
 
-def context(project):
+def context(project, *, design=False):
     """Attach an opt-in board to an existing project without writing a receipt."""
     root = Path(os.environ.get("FORGE_WORKSPACE", ".")).resolve()
     if not (root / FILE).is_file():
@@ -443,4 +465,11 @@ def context(project):
     actor = current(state) or owner
     if actor != owner and not visible(state, actor, {"actor": owner}):
         return None
-    return board(root, state, actor)
+    report = board(root, state, actor)
+    if design and actor == owner:
+        from forge_field import design_advice
+
+        guidance = design_advice(root, state, actor, path.relative_to(root).as_posix())
+        if guidance:
+            report["design_guidance"] = guidance
+    return report
