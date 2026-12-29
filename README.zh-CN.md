@@ -1,10 +1,12 @@
 # ![AutoResearch Forge](docs/assets/forge-banner.webp)
 
-**v3.12.0 · 按研究问题挑选技能，把不同插件的技能组合在同一步。**
+**v3.13.0 · 按研究问题挑选技能，把不同插件的技能组合在同一步。**
 
 [English](README.md) · [递归自进化](#递归自进化) · [Idea Spark](#idea-spark) · [Forge Atlas](#forge-atlas) · [工作流设计来源](#工作流设计来源) · [科研工作流](#科研工作流) · [构建和安装](#构建和安装) · [试用项目](#试用一个研究项目) · [更新记录](CHANGELOG.md) · [引用 Forge](CITATION.cff) · [BibTeX](references.bib) · [作者与改动声明](NOTICE.md) · [许可说明](LICENSE.md)
 
 假设一个新优化器在训练初期领先，随后却落后了。是更新规则本身有优势，还是学习率恰好适合最初几步？可以让 Codex 提出竞争解释，查找最接近的论文，设计能区分两种解释的实验，并把证据保留给下次研究。
+
+**v3.13 更新**　[追踪每条主张并综合多个研究分支](docs/claims.md)，把实验完成、审计结果与具体科学结论分开。可[构造反例和筛选判别对照](docs/rivals.md)，[检查正控、配对和有效样本覆盖](docs/feasibility.md)，提交前[复核实验版本与样本](docs/team-runs.md)。
 
 **v3.12 更新**　[多会话科研协作](docs/team.md)支持各对话独立做实验和改稿。可在提交前[核对实验与样本重叠](docs/team-runs.md)，对照[多个论文版本与评审意见](docs/manuscripts.md)，追踪上游证据撤回后需要复核的稿件。
 

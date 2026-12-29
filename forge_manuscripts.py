@@ -292,7 +292,12 @@ def _review(args, state, actor, paper):
         if event["actor"] == actor or influence.intersection(event.get("depends", [])):
             influence.add(event["id"])
     contributed = sorted(ids & influence)
-    if args.participation == "independent" and (authored or contributed):
+    linked = any(
+        item["version"] in lineage
+        and state["runs"].get(item["run"], {}).get("actor") == actor
+        for item in state.get("claim_links", [])
+    )
+    if args.participation == "independent" and (authored or contributed or linked):
         raise ValueError("A contributor cannot declare independent review")
     model = _text(args.model)
     known = {p["model"].casefold() for p in lineage.values()} - {"unknown", "human"}
@@ -308,7 +313,7 @@ def _review(args, state, actor, paper):
         authored=authored,
         contributed_evidence=contributed,
         independence="involved"
-        if authored or contributed or args.participation == "involved"
+        if authored or contributed or linked or args.participation == "involved"
         else "self_reported"
         if args.participation == "independent"
         else "unknown",

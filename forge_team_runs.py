@@ -3,7 +3,15 @@
 from hashlib import sha256
 import json
 from pathlib import Path
+from types import SimpleNamespace
 
+from forge_team_identity import (
+    SampleKeys,
+    digest as _digest,
+    fingerprint,
+    overlap,
+    same_experiment,
+)
 from forge_team_shared import label, now, relative, visible
 
 
@@ -16,12 +24,17 @@ ROLES = DEVELOPMENT | {"confirmation", "evaluation", "replay"}
 def add_commands(subparsers):
     for name, help_text in (
         ("check-run", "Check a local experiment against team reservations"),
+        ("verify-run", "Recheck a frozen reservation before submission"),
         ("reserve", "Freeze a local experiment without submitting it"),
         ("import-run", "Index an existing plan at its current revision"),
         ("finish-run", "Record an outcome or withdraw a run"),
     ):
         parser = subparsers.add_parser(name, help=help_text)
-        parser.set_defaults(team_run=True, write=name != "check-run", run_action=name)
+        parser.set_defaults(
+            team_run=True,
+            write=name not in ("check-run", "verify-run"),
+            run_action=name,
+        )
         if name != "check-run":
             parser.add_argument("run_id")
         if name == "finish-run":
@@ -30,18 +43,15 @@ def add_commands(subparsers):
             )
         else:
             parser.add_argument(
-                "--plan", required=True, help="Workspace-relative JSON file"
+                "--plan",
+                required=name != "verify-run",
+                help="Workspace-relative JSON file",
             )
             parser.add_argument(
                 "--model", help="Model revision if omitted from the plan"
             )
-            parser.add_argument("--replicate-of", metavar="RUN_ID")
-
-
-def _digest(value):
-    return sha256(
-        json.dumps(value, sort_keys=True, allow_nan=False).encode()
-    ).hexdigest()
+            if name != "verify-run":
+                parser.add_argument("--replicate-of", metavar="RUN_ID")
 
 
 def _name(value):
@@ -71,7 +81,8 @@ def _read(path, stamp):
     return data
 
 
-def _rows(data, suffix):
+def _rows(data, suffix, *, identity=None):
+    identity = identity or SampleKeys()
     shared_shard = None
     if suffix == ".jsonl":
         rows = [json.loads(line) for line in data.splitlines()]
@@ -105,7 +116,9 @@ def _rows(data, suffix):
         sample = row.get("sample_id", row.get("doc"))
         if type(sample) not in (int, str) or not str(sample).strip():
             raise ValueError("Each sample needs a sample_id or doc")
-        key = _digest([dataset.strip(), split.strip(), str(sample).strip()])
+        key = identity.key(
+            dataset.strip(), split.strip(), str(sample).strip(), row.get("revision")
+        )
         result[kind, key] = None
     return list(result)
 
@@ -146,12 +159,13 @@ def _uses(entries, source):
             raise ValueError("Declare at least one arm per usage")
         settings = _digest([arms, _names(entry.get("schedules", []))])
         groups.setdefault(settings, set()).update(keys)
-    return samples, {key: _digest(sorted(ids)) for key, ids in groups.items()}
+    return samples, groups
 
 
-def _freeze(root, args):
+def _freeze(root, args, *, fallback_model=None, legacy=False):
     path = relative(root, _name(args.plan))
     files = {}
+    identity = SampleKeys(getattr(args, "sample_rules", None), legacy=legacy)
 
     def read(file):
         if file.is_relative_to(root / ".forge-local"):
@@ -174,9 +188,12 @@ def _freeze(root, args):
     if "plan" in plan:
         read(relative(path.parent, _name(plan["plan"])))
 
+    def rows(data, suffix):
+        return _rows(data, suffix, identity=identity)
+
     def source(name):
         file = relative(path.parent, name)
-        return _rows(read(file), file.suffix)
+        return rows(read(file), file.suffix)
 
     samples, groups = _uses(plan.get("usage"), source)
     code = []
@@ -195,7 +212,7 @@ def _freeze(root, args):
         if model is not None and args.model != model:
             raise ValueError("--model conflicts with the frozen plan")
         model = _name(args.model)
-    model_id = _digest(_name(model)) if model is not None else None
+    model_id = _digest(_name(model)) if model is not None else fallback_model
     code_id = _digest(sorted(code)) if code else None
     # Names, locations and reporting prose can change between copies of one run.
     omit = {
@@ -215,9 +232,28 @@ def _freeze(root, args):
     }
     if "model" not in plan:
         omit.add("checkpoint")
+    extra = {}
+    if "feasibility" in plan and not legacy:
+        import forge_feasibility
+
+        omit.add("feasibility")
+        pilot_ids = set()
+        check = forge_feasibility.check_plan(
+            plan,
+            path.parent,
+            read=read,
+            samples=samples,
+            pilot_ids=pilot_ids,
+            rows=rows,
+        )
+        extra.update(
+            _feasibility=check,
+            feasibility_sha256=_digest(check),
+            pilot_samples=sorted(pilot_ids),
+        )
     conditions = {k: v for k, v in plan.items() if k not in omit}
     settings_id = _digest([sorted(groups), conditions])
-    return {
+    record = {
         "plan": plan_name,
         "plan_sha256": files[plan_name][-1],
         "files": files,
@@ -225,11 +261,19 @@ def _freeze(root, args):
         "model_sha256": model_id,
         "code_sha256": code_id,
         "settings_sha256": settings_id,
-        "fingerprint": _digest([model_id, code_id, settings_id, groups]),
+        "_groups": groups,
+        "_model_from_cli": model is None and fallback_model is not None,
         "replicate_of": label(args.replicate_of)
         if args.replicate_of is not None
         else None,
+        **extra,
     }
+    record["fingerprint"] = fingerprint(record, groups)
+    if not legacy:
+        record.update(
+            identity.metadata(samples.keys() | set(extra.get("pilot_samples", [])))
+        )
+    return record
 
 
 def _changed(root, record, verify=False):
@@ -309,33 +353,84 @@ def summary(root, state, actor):
     ]
 
 
-def _compare(root, state, actor, candidate):
+def _exposures(record):
+    if not record.get("pilot_samples"):
+        return record["samples"]
+    return {
+        **dict.fromkeys(record["pilot_samples"], "exploration"),
+        **record["samples"],
+    }
+
+
+def _lineage(runs, key):
+    seen = set()
+    while key in runs and key not in seen:
+        seen.add(key)
+        key = runs[key]["replicate_of"]
+    return seen
+
+
+def _digests(record):
+    return {
+        **{
+            key: record[key]
+            for key in (
+                "plan_sha256",
+                "model_sha256",
+                "code_sha256",
+                "settings_sha256",
+                "feasibility_sha256",
+                "fingerprint",
+            )
+            if key in record
+        },
+        "samples_sha256": _digest([record["samples"], record.get("pilot_samples", [])]),
+    }
+
+
+def _compare(root, state, actor, candidate, *, verifying=None, guard=None):
     runs = state["runs"]
     original = candidate["replicate_of"]
-    warnings, blockers, matches, overlap = _limitations(candidate), [], [], []
+    warnings, blockers, matches, shared = _limitations(candidate), [], [], []
+    checks = {}
+    if "_feasibility" in candidate:
+        checks["feasibility"] = candidate["_feasibility"]
+    if guard:
+        checks["external"] = guard(root, candidate, verify=verifying is not None)
+    hide_pilot = not checks.get("external", {}).get("allowed", True)
+    pilots = set(candidate.get("pilot_samples", []))
     if original and (
         original not in runs
         or runs[original]["status"] not in {"reserved", "completed", "observed"}
     ):
         blockers.append("Choose an existing reserved or completed run for replication")
-    current = candidate["samples"]
+    current = _exposures(candidate)
     duplicates = set()
     for key, row in runs.items():
-        prior = row["samples"]
-        common = current.keys() & prior.keys()
+        if key == verifying:
+            continue
+        prior = _exposures(row)
+        common = overlap(candidate, row, current, prior)
         if not common:
             continue
-        overlap.append(key)
-        same = candidate["fingerprint"] == row["fingerprint"]
+        shared.append(key)
+        main = {
+            (a, b)
+            for a, b in common
+            if a in candidate["samples"] and b in row["samples"]
+        }
+        same = bool(main) and same_experiment(candidate, row, main)
         if same and row["status"] in {"reserved", "completed", "observed"}:
             duplicates.add(key)
-        if any(current[k] == "confirmation" for k in common):
+        if any(current[a] == "confirmation" for a, _ in common):
             blockers.append("Blind samples already used or reserved by another run")
         if row["status"] in {"reserved", "observed"} and any(
-            prior[k] == "confirmation" for k in common
+            prior[b] == "confirmation" for _, b in common
         ):
             blockers.append("Another run protects these blind samples")
-        if any(prior[k] in DEVELOPMENT for k in common):
+            if any(prior[b] == "confirmation" and a in pilots for a, b in common):
+                hide_pilot = True
+        if any(prior[b] in DEVELOPMENT for _, b in common):
             warnings.append("Previously declared development samples overlap this run.")
         if visible(state, actor, row):
             changed = _changed(root, row)
@@ -344,8 +439,9 @@ def _compare(root, state, actor, candidate):
                     "run_id": key,
                     "actor": row["actor"],
                     "status": row["status"],
-                    "shared_samples": len(common),
-                    "same_samples": current.keys() == prior.keys(),
+                    "shared_samples": len({a for a, _ in common}),
+                    "same_samples": {a for a, _ in main} == candidate["samples"].keys()
+                    and {b for _, b in main} == row["samples"].keys(),
                     "same_model": _same(row, candidate, "model_sha256"),
                     "same_code": _same(row, candidate, "code_sha256"),
                     "same_settings": _same(row, candidate, "settings_sha256"),
@@ -356,22 +452,40 @@ def _compare(root, state, actor, candidate):
                     and row["status"] == "completed",
                 }
             )
+    if hide_pilot and "feasibility" in checks:
+        checks["feasibility"] = dict(
+            status="blocked",
+            allowed=False,
+            blockers=["Pilot measurements withheld pending sample clearance"],
+            warnings=[],
+            checks=[],
+        )
+    for check in checks.values():
+        warnings.extend(check["warnings"])
+        blockers.extend(check["blockers"])
+        if not check["allowed"] and not check["blockers"]:
+            blockers.append("A declared preflight check did not pass")
+    if verifying:
+        # A new rule can expose duplicates in old, unrelated reservations.
+        # Explicit repeats in the same lineage remain valid in either order.
+        family = _lineage(runs, verifying)
+        duplicates = {key for key in duplicates if not family & _lineage(runs, key)}
     if duplicates and original not in duplicates:
         blockers.append(
             "Same experiment. Review for reuse or declare --replicate-of RUN_ID."
         )
-    if overlap:
+    if shared:
         warnings.append(
             "Shared samples. Verify reuse and independence before combining results."
         )
-    candidate["overlap"] = overlap
+    candidate["overlap"] = shared
     return {
         "allowed": not blockers,
         "blockers": list(dict.fromkeys(blockers)),
         "warnings": list(dict.fromkeys(warnings)),
         "matches": matches,
-        "fingerprint": candidate["fingerprint"],
-        "plan_sha256": candidate["plan_sha256"],
+        **_digests(candidate),
+        **checks,
     }
 
 
@@ -381,10 +495,116 @@ def _same(row, candidate, field):
     return None
 
 
+def _snapshot(record):
+    """Compare content, not mtimes. A restored byte-identical file is valid."""
+    fields = (
+        "plan",
+        "plan_sha256",
+        "model_sha256",
+        "code_sha256",
+        "settings_sha256",
+        "samples",
+        "fingerprint",
+        "sample_schema",
+        "sample_rules_sha256",
+        "sample_aliases",
+        "feasibility_sha256",
+        "pilot_samples",
+    )
+    result = {field: record.get(field) for field in fields}
+    result["files"] = {name: meta[3] for name, meta in record["files"].items()}
+    return result
+
+
+def verify(
+    root, state, actor, run_id, *, plan=None, model=None, sample_rules=None, guard=None
+):
+    """Check a reservation without a board transaction or an external write."""
+    runs = state["runs"]
+    row = runs.get(label(run_id))
+    report = dict(allowed=False, blockers=[], warnings=[])
+    if actor not in state["members"] or not row or row["actor"] != actor:
+        report["blockers"].append("Choose a reservation owned by the current member")
+        return report
+    report.update(run_id=run_id, status=row["status"])
+    if row["status"] != "reserved" or row.get("imported"):
+        report["blockers"].append(
+            "Only a live reservation can be verified for submission"
+        )
+    if plan is not None and plan != row["plan"]:
+        report["blockers"].append("Plan path differs from the reservation")
+    if not row["model_sha256"] or not row["code_sha256"]:
+        report["blockers"].append(
+            "Submission verification needs a model and implementation"
+        )
+    if report["blockers"]:
+        return report
+    args = SimpleNamespace(
+        plan=row["plan"],
+        model=model,
+        replicate_of=row["replicate_of"],
+        sample_rules=sample_rules,
+    )
+    try:
+        legacy = "sample_schema" not in row
+        restored = _freeze(
+            root, args, fallback_model=row["model_sha256"], legacy=legacy
+        )
+        if _snapshot(row) != _snapshot(restored):
+            raise ValueError("Frozen files or experiment digests changed")
+        # A legacy declaration must still match the exact old keys. Reapply
+        # today's aliases separately to catch previously invisible collisions.
+        candidate = (
+            _freeze(root, args, fallback_model=row["model_sha256"])
+            if legacy
+            else restored
+        )
+        result = _compare(root, state, actor, candidate, verifying=run_id, guard=guard)
+        report.update(result)
+        report.update(_digests(row))
+        if candidate["_model_from_cli"]:
+            report["warnings"].append(
+                "Using the model ID from the reservation. Pass --model to compare a revision."
+            )
+        prior = row["replicate_of"]
+        seen = {run_id}
+        while prior:
+            parent = runs.get(prior)
+            if (
+                prior in seen
+                or not parent
+                or parent["status"] not in {"reserved", "completed", "observed"}
+                or _changed(root, parent, verify=True)
+            ):
+                report["blockers"].append(
+                    "Replication source withdrawn, failed or changed"
+                )
+                break
+            seen.add(prior)
+            prior = parent["replicate_of"]
+        if _changed(root, row, verify=True):
+            report["blockers"].append("Frozen files changed during verification")
+    except (OSError, ValueError, KeyError, TypeError, IndexError) as error:
+        report["blockers"].append(f"Cannot verify frozen inputs or model: {error}")
+    report["allowed"] = not report["blockers"]
+    return report
+
+
 def run(args, root, state, actor):
     runs = state["runs"]
     if args.run_action != "check-run":
         key = label(args.run_id)
+    if args.run_action == "verify-run":
+        return verify(
+            root,
+            state,
+            actor,
+            key,
+            plan=args.plan,
+            model=args.model,
+            sample_rules=getattr(args, "sample_rules", None),
+            guard=getattr(args, "run_guard", None),
+        )
     if args.run_action == "finish-run":
         row = runs.get(key)
         if not row or row["actor"] != actor:
@@ -407,7 +627,10 @@ def run(args, root, state, actor):
     if args.run_action in ("reserve", "import-run") and key in runs:
         raise ValueError("Run ID already in use")
     candidate = _freeze(root, args)
-    report = _compare(root, state, actor, candidate)
+    guard = (
+        getattr(args, "run_guard", None) if args.run_action != "import-run" else None
+    )
+    report = _compare(root, state, actor, candidate, guard=guard)
     if args.run_action in ("reserve", "import-run"):
         if report["blockers"]:
             raise ValueError(" ".join(report["blockers"]))
@@ -416,7 +639,7 @@ def run(args, root, state, actor):
         private = state["members"][actor]["mode"] == "independent"
         status = "observed" if args.run_action == "import-run" else "reserved"
         runs[key] = dict(
-            candidate,
+            {k: v for k, v in candidate.items() if not k.startswith("_")},
             actor=actor,
             status=status,
             imported=args.run_action == "import-run",

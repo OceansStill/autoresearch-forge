@@ -70,11 +70,11 @@ class TeamRunTests(unittest.TestCase):
         )
 
     def command(self, actor, action, *argv):
-        if action != "finish-run":
+        if action not in ("finish-run", "verify-run"):
             argv += ("--plan", f"{actor}/aris-plan.json")
         args = self.parser.parse_args([action, *argv])
         self.assertTrue(args.team_run)
-        self.assertEqual(args.write, action != "check-run")
+        self.assertEqual(args.write, action not in ("check-run", "verify-run"))
         return runs.run(args, self.root, self.state, actor)
 
     def finish(self, key="one", status="completed", actor="alice"):
@@ -256,8 +256,159 @@ class TeamRunTests(unittest.TestCase):
         )
         self.command("alice", "reserve", "one", "--model", "org/toy@1")
         self.assertFalse(self.command("bob", "check-run")["allowed"])
+        self.assertTrue(self.command("alice", "verify-run", "one")["allowed"])
+        wrong = self.command("alice", "verify-run", "one", "--model", "other")
+        self.assertFalse(wrong["allowed"])
         with self.assertRaisesRegex(ValueError, "conflicts"):
             self.command("bob", "check-run", "--model", "other")
+
+    def test_verify_run_rebuilds_declarations_and_never_changes_board(self):
+        reservation = self.command("alice", "reserve", "one")
+        row = self.state["runs"]["one"]
+        before = json.dumps(self.state)
+        verified = self.command("alice", "verify-run", "one")
+        self.assertTrue(verified["allowed"])
+        for key in ("model_sha256", "code_sha256", "plan_sha256", "samples_sha256"):
+            self.assertEqual(verified[key], reservation[key])
+        denied = self.command("bob", "verify-run", "one")
+        self.assertFalse(denied["allowed"])
+        self.assertNotIn("alice", json.dumps(denied))
+        for flag, value in (("--model", "other"), ("--plan", "bob/aris-plan.json")):
+            self.assertFalse(
+                self.command("alice", "verify-run", "one", flag, value)["allowed"]
+            )
+        for key in (
+            "plan_sha256",
+            "code_sha256",
+            "model_sha256",
+            "settings_sha256",
+            "samples",
+            "fingerprint",
+            "sample_schema",
+            "sample_rules_sha256",
+        ):
+            with self.subTest(key=key), patch.dict(row, {key: "mismatch"}):
+                self.assertFalse(self.command("alice", "verify-run", "one")["allowed"])
+        for name in row["files"]:
+            path = self.root / name
+            data = path.read_bytes()
+            path.write_bytes(b"#" + data[1:])
+            with self.subTest(name=name):
+                self.assertFalse(self.command("alice", "verify-run", "one")["allowed"])
+            path.write_bytes(data)
+        self.assertTrue(self.command("alice", "verify-run", "one")["allowed"])
+        self.assertEqual(before, json.dumps(self.state))
+
+    def test_verify_requires_live_ownership_and_replication_sources(self):
+        self.command("alice", "reserve", "one")
+        self.command("bob", "reserve", "two", "--replicate-of", "one")
+        for name, actor in (("one", "alice"), ("two", "bob")):
+            self.assertTrue(self.command(actor, "verify-run", name)["allowed"])
+        self.finish()
+        self.assertFalse(self.command("alice", "verify-run", "one")["allowed"])
+        self.finish(status="withdrawn")
+        self.assertFalse(self.command("bob", "verify-run", "two")["allowed"])
+        self.finish("two", status="failed", actor="bob")
+        self.assertFalse(self.command("bob", "verify-run", "two")["allowed"])
+        self.command("alice", "import-run", "history")
+        self.assertFalse(self.command("alice", "verify-run", "history")["allowed"])
+
+    def test_revisions_and_fixed_split_rules_preserve_legacy_reservations(self):
+        self.rows = [dict(dataset="fixed", sample_id=i, kind="mc") for i in range(4)]
+        self.manifest("alice", [dict(row, split="test") for row in self.rows])
+        self.manifest("bob", self.rows)
+        self.plan("alice", usage=[self.use("confirmation")])
+        self.command("alice", "reserve", "old")
+        old = self.state["runs"]["old"]
+        for key in ("sample_schema", "sample_rules_sha256", "sample_aliases"):
+            del old[key]
+        self.assertIn(runs._digest(["fixed", "test", "0"]), old["samples"])
+        self.parser.set_defaults(sample_rules={"fixed": ("test", "rev1")})
+        self.assertTrue(self.command("alice", "verify-run", "old")["allowed"])
+        (self.root / "alice/data.jsonl").unlink()
+        for extra in ({}, {"split": "test"}, {"revision": "rev1"}):
+            self.manifest("bob", [dict(row, **extra) for row in self.rows])
+            result = self.command("bob", "check-run")
+            self.assertFalse(result["allowed"])
+            self.assertTrue(result["matches"][0]["same_experiment"])
+            self.assertEqual(result["matches"][0]["shared_samples"], 4)
+        self.manifest("bob", [dict(row, split="train") for row in self.rows])
+        with self.assertRaisesRegex(ValueError, "fixed dataset split"):
+            self.command("bob", "check-run")
+
+    def test_distinct_revisions_and_unlisted_splits_stay_distinct(self):
+        self.parser.set_defaults(sample_rules={"toy": ("train", "rev1")})
+        self.command("alice", "reserve", "one")
+        self.manifest("bob", [dict(row, revision="rev1") for row in self.rows])
+        self.assertFalse(self.command("bob", "check-run")["allowed"])
+        self.manifest("bob", [dict(row, revision="rev2") for row in self.rows])
+        self.assertEqual(self.command("bob", "check-run")["matches"], [])
+        self.parser.set_defaults(sample_rules={})
+        self.manifest("bob", self.rows)
+        self.assertFalse(self.command("bob", "check-run")["allowed"])
+        self.manifest("bob", [dict(row, dataset_split="test") for row in self.rows])
+        self.assertTrue(self.command("bob", "check-run")["allowed"])
+
+    def test_verification_rechecks_newly_visible_legacy_duplicates(self):
+        self.manifest("alice", [dict(item, dataset_split="") for item in self.rows])
+        self.command("alice", "reserve", "one")
+        self.command("bob", "reserve", "two")
+        for row in self.state["runs"].values():
+            for key in ("sample_schema", "sample_rules_sha256", "sample_aliases"):
+                del row[key]
+        self.parser.set_defaults(sample_rules={"toy": ("train", "pinned")})
+        for actor, run_id in (("alice", "one"), ("bob", "two")):
+            blocked = self.command(actor, "verify-run", run_id)
+            self.assertFalse(blocked["allowed"])
+            self.assertIn("Same experiment", " ".join(blocked["blockers"]))
+
+    def pilot(self, actor, split="pilot"):
+        spec = dict(
+            source="pilot.jsonl",
+            role="pilot",
+            timing="prospective",
+            independent=True,
+            checks=[dict(kind="positive_control", field="ok", stat="rate", ge=0.5)],
+        )
+        (self.root / actor / "feasibility.json").write_text(json.dumps(spec))
+        path = self.root / actor / "pilot.jsonl"
+        path.write_text(
+            "".join(
+                json.dumps(dict(dataset="toy", split=split, sample_id=i, ok=1)) + "\n"
+                for i in range(20)
+            )
+        )
+        self.plan(actor, feasibility="feasibility.json")
+        return path
+
+    def test_declared_pilot_frozen_and_protected_across_runs(self):
+        pilot = self.pilot("alice")
+        report = self.command("alice", "reserve", "one")
+        self.assertTrue(report["feasibility"]["allowed"])
+        self.assertTrue(self.command("alice", "verify-run", "one")["allowed"])
+        row = self.state["runs"]["one"]
+        self.assertIn("feasibility_sha256", row)
+        self.assertNotIn("checks", json.dumps(row))
+        self.manifest("bob", [dict(item, dataset_split="pilot") for item in self.rows])
+        self.plan("bob", usage=[self.use("confirmation")])
+        self.assertFalse(self.command("bob", "check-run")["allowed"])
+        pilot.write_text(pilot.read_text().replace('"ok": 1', '"ok": 0'))
+        self.assertFalse(self.command("alice", "verify-run", "one")["allowed"])
+        self.assertFalse(self.command("alice", "check-run")["feasibility"]["allowed"])
+
+    def test_protected_pilot_measurements_are_withheld(self):
+        self.manifest(
+            "alice", [dict(item, dataset_split="pilot") for item in self.rows]
+        )
+        self.plan("alice", usage=[self.use("confirmation")])
+        self.state["members"]["alice"]["mode"] = "independent"
+        self.command("alice", "reserve", "private-reservation")
+        self.pilot("bob")
+        report = self.command("bob", "check-run")
+        self.assertFalse(report["allowed"])
+        self.assertEqual(report["feasibility"]["checks"], [])
+        self.assertNotIn("private-reservation", json.dumps(report))
+        self.assertNotIn("estimate", json.dumps(report))
 
     def test_regrouped_manifest_and_changed_replication_ancestor(self):
         self.command("alice", "reserve", "one")
@@ -341,6 +492,15 @@ class TeamRunTests(unittest.TestCase):
             capture_output=True,
             text=True,
         )
+        self.assertEqual(result.returncode, 1)
+        self.assertFalse(json.loads(result.stdout)["allowed"])
+        self.assertEqual(board.read_bytes(), before)
+        owner = next(iter(json.loads(before)["runs"]))
+        verify = cli + ["--as", owner, "verify-run", owner]
+        result = subprocess.run(verify, capture_output=True, text=True, check=True)
+        self.assertTrue(json.loads(result.stdout)["allowed"])
+        (self.root / owner / "method.py").write_text("pass")
+        result = subprocess.run(verify, capture_output=True, text=True)
         self.assertEqual(result.returncode, 1)
         self.assertFalse(json.loads(result.stdout)["allowed"])
         self.assertEqual(board.read_bytes(), before)

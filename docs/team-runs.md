@@ -46,6 +46,7 @@ python3 forge.py team --root "$w" register alice project-a
 python3 forge.py team --root "$w" register bob project-b
 python3 forge.py team --root "$w" --as alice check-run --plan project-a/aris-plan.json
 python3 forge.py team --root "$w" --as alice reserve baseline --plan project-a/aris-plan.json
+python3 forge.py team --root "$w" --as alice verify-run baseline --model org/model@pinned-revision
 python3 forge.py team --root "$w" --as bob check-run --plan project-b/aris-plan.json
 ```
 
@@ -54,6 +55,23 @@ and a JSON report with `allowed: false`. A clear check is a point-in-time view.
 `reserve` repeats the comparison under the board's writer lock. Each successful
 reservation consumes a workspace-wide ID permanently. Check the board and use
 your normal compute approval and submission process separately.
+
+Run `verify-run RUN_ID` as the owner immediately before submission. It reads
+every declared input again, rebuilds the sample assignments, model, code and
+settings digests, and checks the reservation state, replication sources,
+pilot evidence and current conflicts. Pass `--plan PATH` and `--model REV` to
+compare the intended plan path and model revision explicitly. If an older
+plan relied on `--model` at reservation time, omitting it at verification
+reuses that declared ID digest and adds a warning. Verification requires a
+declared model and implementation. An import, a closed reservation or changed
+inputs cannot clear this check.
+
+The JSON report includes `allowed`, `blockers`, `warnings` and the verified
+digests. A blocked verification returns exit code 1. It leaves the board and
+any external reservations untouched. The result covers the files at check
+time. It cannot verify model weights, the later launch command or changes
+after the check. A workspace wrapper can add a read-only ledger check, shown
+under `external`. Standalone Forge checks only its local board.
 
 For an intentional replication, name the reserved or completed source.
 
@@ -77,13 +95,36 @@ python3 forge.py team --root "$w" --as bob reserve rerun --plan project-b/aris-p
   `schedules` further distinguish conditions. A manifest can be JSONL, a JSON
   array or a JSON object with a `samples` array. Rows use `dataset` or `task`,
   optional `dataset_split` or `split`, and `sample_id` or `doc`. Use consistent
-  dataset names, splits and stable IDs across exports. Repeated rows of the
+  dataset names, splits and stable IDs across exports. An optional `revision`
+  string distinguishes different releases. Repeated rows of the
   same kind and identity count once in first-seen order. The optional `kind`
   filter precedes the zero-based, half-open `slice`.
 - Use `training`, `exploration`, `selection`, `tuning` or `calibration` for
   development. Other roles are `evaluation`, `replay` and `confirmation`.
   All confirmation rows receive blind protection. Only those rows accept
   `"reserve": true`.
+- To check an independent pilot, add `"feasibility": "feasibility.json"` to
+  the plan. Forge freezes the specification, pilot file and report digest,
+  checks the pilot against protected samples and records its sample IDs as
+  development exposures. A failed check blocks reservation. The pilot does
+  not change the main experiment fingerprint. Omitting the field leaves the
+  pilot check inactive.
+
+### Sample identity across versions
+
+By default a missing split, `train` and `test` are three different identities.
+A trusted workspace adapter can pass `args.sample_rules` to the team and
+feasibility handlers. For example, `{"toy-test": ("test", "r1")}` declares
+one single-split export whose missing split means `test` and whose omitted
+revision means `r1`. Conflicting splits fail validation. A different explicit
+revision stays distinct. The rule applies only to that exact dataset name.
+
+The board retains hashed aliases and a digest of the applicable rules. Old
+3.12 declarations keep their original fingerprints, including blind reservations
+whose manifests are no longer available. Because 3.12 ignored dataset
+revisions, possible old matches still participate in exposure checks. Use
+the same workspace adapter for reservation and verification. Verification
+reconstructs the original digests before checking current conflicts.
 
 ## Interpret a match
 

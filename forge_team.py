@@ -127,6 +127,11 @@ def register(commands):
     decision.add_argument("--reason", required=True)
     import forge_team_runs
     import forge_manuscripts
+    import forge_claims
+    import forge_synthesis
+
+    forge_claims.add_commands(actions)
+    forge_synthesis.add_commands(actions)
 
     forge_team_runs.add_commands(actions)
     forge_manuscripts.add_commands(actions)
@@ -260,6 +265,19 @@ def _publish(args, root, state, actor):
         and state["runs"][args.run]["status"] != "completed"
     ):
         raise ValueError("Check the run before recording a confirmation or audit")
+    if args.status in ("confirmed", "audited") and args.run:
+        from forge_claims import inspect_run
+
+        record = inspect_run(root, state, args.run)
+        if (
+            record["issues"]
+            or record["audit"] != "PASS"
+            or record["support"] != "yes"
+            or set(record["assessments"].values()) != {"supported"}
+        ):
+            raise ValueError(
+                "Check individual findings. Use development or observation for provisional or mixed reports"
+            )
     sources = {path: signature(root, path) for path in args.source + args.sample}
     return _event(
         state,
@@ -339,6 +357,18 @@ def _dispatch(args, root, state):
         )
     if action == "audit":
         return audit(root, state, actor)
+    if action == "claims":
+        from forge_claims import ledger
+
+        return ledger(root, state, actor)
+    if action == "link-claim":
+        from forge_claims import attach
+
+        return attach(root, state, actor, args.version, args.claim, args.run, args.part)
+    if action == "synthesize":
+        from forge_synthesis import synthesize
+
+        return synthesize(root, state, actor, args.spec)
     if action == "resolve":
         from forge_manuscripts import accessible
 
@@ -388,7 +418,9 @@ def run(args):
         print("\n".join(lines(result)))
     else:
         print(json.dumps(result, ensure_ascii=False, indent=2))
-    return int(args.action == "check-run" and not result["allowed"])
+    return int(
+        getattr(args, "team_run", False) and not args.write and not result["allowed"]
+    )
 
 
 def context(project):

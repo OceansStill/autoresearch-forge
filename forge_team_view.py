@@ -1,10 +1,9 @@
 """Recompute evidence dependencies and artifact changes at read time."""
 
 from collections import defaultdict
-import json
 from pathlib import Path
-import re
 
+from forge_claims import findings, ledger
 from forge_team_shared import relative, signature, visible
 
 MILESTONES = {
@@ -17,8 +16,8 @@ MILESTONES = {
 }
 
 
-def progress(root, directory):
-    """File presence only. A passed audit never implies a supported claim."""
+def progress(root, directory, record=None):
+    """Keep file presence and the recorded claims independent."""
     row = dict(
         directory=directory, latest="unreported", audit="unknown", support="unknown"
     )
@@ -31,26 +30,13 @@ def progress(root, directory):
             if not src.is_file() or src.stat().st_size == 0:
                 continue
             row["latest"] = stage
-            if stage == "audit" and src.stat().st_size <= 2**20:
-                data = json.loads(src.read_bytes())
-                if isinstance(data, dict) and data.get("verdict") in (
-                    "PASS",
-                    "WARN",
-                    "FAIL",
-                ):
-                    row["audit"] = data["verdict"]
-            elif stage == "claims":
-                with src.open("rb") as f:
-                    text = f.read(4096).decode("utf-8", errors="replace")
-                found = re.search(
-                    r"(?m)^(?:原主张支持度|Claim support)\s*`(yes|partial|no|unclear)`",
-                    text,
-                )
-                if found:
-                    row["support"] = found[1]
         except (OSError, ValueError):
             row["latest"] = "recheck"
             break
+    info = record or findings(root, directory)
+    if record:
+        row["assessments"] = record["assessments"]
+    row.update({key: info[key] for key in ("audit", "support", "parts", "issues")})
     return row
 
 
@@ -91,9 +77,9 @@ def changes(root, member):
 
 def audit(root, state, actor):
     """Propagate rechecks, never confidence. A paper can have multiple parents."""
-    from forge_team_runs import evidence_warnings
     from forge_manuscripts import accessible
 
+    trace = ledger(root, state, actor)
     events = {e["id"]: e for e in state["events"]}
     replacements = {e["supersedes"]: e for e in events.values() if e.get("supersedes")}
     risks = {}
@@ -105,6 +91,8 @@ def audit(root, state, actor):
             risks[key] = ["restricted upstream record"]
             continue
         status = event["status"]
+        if status in ("audited", "confirmed") and not event.get("run"):
+            issues.append("author declaration without a linked run audit")
         if status in ("warning", "withdrawn", "refuted"):
             issues.append(status)
         replacement = replacements.get(key)
@@ -123,8 +111,21 @@ def audit(root, state, actor):
             if files[value] != expected:
                 issues.append("source changed or unavailable · " + value)
         if event.get("run"):
-            issues.extend(evidence_warnings(root, state, event["run"]))
+            run = trace["runs"].get(event["run"])
+            if run:
+                issues.extend(run["warnings"] + run["issues"])
+                if run["audit"] == "FAIL" or run["support"] in ("no", "partial"):
+                    issues.append(
+                        f"original claim · {run['support']} · audit {run['audit']}"
+                    )
+            else:
+                issues.append("restricted run")
+
         for upstream in event.get("depends", []):
+            if events[upstream]["kind"] in ("run", "progress", "files"):
+                issues.append(
+                    f"process notice {upstream} carries no scientific verdict"
+                )
             if risks[upstream]:
                 issues.append(f"recheck upstream {upstream}")
         risks[key] = issues
@@ -136,12 +137,23 @@ def audit(root, state, actor):
         if not accessible(state, actor, version):
             continue
         issues = [f"recheck evidence {key}" for key in paper["evidence"] if risks[key]]
+        for entry in trace["papers"][version]:
+            number = entry["claim"]
+            if not entry["links"]:
+                issues.append(f"claim {number} has no indexed audit findings")
+            for link in entry["links"]:
+                for part, status in link["parts"].items():
+                    if status != "supported":
+                        issues.append(
+                            f"claim {number} · {link['run']} · {part} · {status}"
+                        )
         for parent in paper["parents"]:
             if papers.get(parent):
                 issues.append(f"recheck parent {parent}")
         papers[version] = issues
 
     return dict(
+        claims=trace,
         events={
             key: risks[key]
             for key, event in events.items()
@@ -159,6 +171,12 @@ def audit(root, state, actor):
 def board(root, state, actor):
     from forge_team_runs import summary
 
+    recheck = audit(root, state, actor) if actor else None
+    reports = (
+        {(r["actor"], r["directory"]): r for r in recheck["claims"]["runs"].values()}
+        if recheck
+        else {}
+    )
     members = {}
     for name, data in state["members"].items():
         row = {k: data[k] for k in ("mode", "updated")}
@@ -171,7 +189,8 @@ def board(root, state, actor):
             )
             row["changes"] = changes(root, data)
             row["tracked"] = [
-                progress(root, folder) for folder in data.get("tracked", [])
+                progress(root, folder, reports.get((name, folder)))
+                for folder in data.get("tracked", [])
             ]
             if actor:
                 from forge_manuscripts import accessible
@@ -193,7 +212,7 @@ def board(root, state, actor):
             and visible(state, actor, event)
         ]
         result["runs"] = summary(root, state, actor)
-        result["recheck"] = audit(root, state, actor)
+        result["recheck"] = recheck
     return result
 
 
@@ -208,6 +227,11 @@ def lines(report, limit=6):
         yield f"  {key} · {details}"
         for item in row.get("tracked", []):
             yield f"    {item['directory']} · {item['latest']} file · audit {item['audit']} · claim support {item['support']}"
+            for part, impact in item["parts"].items():
+                status = item.get("assessments", {}).get(part, "audit finding only")
+                yield f"      {part} · {status} · audit finding {impact}"
+            for issue in item["issues"]:
+                yield f"      Recheck · {issue}"
         if row.get("versions"):
             yield "    Drafts · " + ", ".join(row["versions"][-4:])
         for path, change in row.get("changes", {}).items():
@@ -227,5 +251,7 @@ def lines(report, limit=6):
     for field in ("events", "versions"):
         for key, reasons in report["recheck"][field].items():
             yield f"  Recheck {key} · " + ", ".join(reasons)
+    for key, paths in report["recheck"]["claims"]["working_files_changed"].items():
+        yield f"  {key} · {len(paths)} working files differ from snapshot"
     for group in report["recheck"]["shared_samples"]:
         yield "  Same sample file · " + ", ".join(group["events"])

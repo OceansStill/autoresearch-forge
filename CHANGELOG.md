@@ -1,5 +1,13 @@
 # AutoResearch Forge changes
 
+## 3.13.0
+
+- [Index numbered manuscript claims](docs/claims.md) against audit findings. Surface changed evidence, separate working copies from snapshots and carry rechecks through descendants.
+- Use `team synthesize` to compare visible branches and identify missing controls. [Generate logical counterexamples](docs/rivals.md) and compute minimal distinguishing sets within a bounded search.
+- [Evaluate an optional pilot](docs/feasibility.md) for positive controls, balance, joint eligibility and uncertainty. Retrospective and overlapping pilots cannot clear a prospective check.
+- [Verify reservations](docs/team-runs.md) against frozen inputs, dataset revisions and current conflicts. Preserve earlier team records. Plans through 3.12 remain readable.
+- Rebuild the marketplace. Skill catalog, upstream revisions and the project guide are unchanged.
+
 ## 3.12.0
 
 - Coordinate independent research sessions with a [private local board](docs/team.md), optional conversation bindings, per-project updates and receipts. Follow changed and withdrawn evidence through dependent papers.

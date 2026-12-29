@@ -1,7 +1,7 @@
 {
   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
   "name": "forge-atlas",
-  "version": "3.12.0",
+  "version": "3.13.0",
   "description": "Search a local LLM Phenomena Atlas revision, compare evidence and derive testable mechanisms.",
   "author": {"name": "OceansStill"},
   "homepage": "https://github.com/OceansStill/autoresearch-forge",
