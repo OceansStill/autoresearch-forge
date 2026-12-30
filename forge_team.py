@@ -47,6 +47,11 @@ def register(commands):
         help="Local member view, defaults to the bound conversation",
     )
     parser.add_argument("--json", action="store_true")
+    parser.add_argument(
+        "--record",
+        metavar="CASE",
+        help="Record returned updates or policy references in a usage case",
+    )
     actions = parser.add_subparsers(dest="action")
     actions.add_parser(
         "board", help="Read tracked files and pending updates without changing state"
@@ -432,10 +437,27 @@ def _dispatch(args, root, state):
 
 def run(args):
     root = args.root.expanduser().resolve(strict=True)
+    case = getattr(args, "record", None)
+    if case is not None and (
+        args.write or args.action not in (None, "board", "inbox", "policies", "lessons")
+    ):
+        raise ValueError("Only board, inbox, policies and lessons support --record")
     if args.action == "bind":
         args.thread = input().strip() if args.stdin else None
     with transaction(root) if args.write else nullcontext(read(root)) as state:
         result = _dispatch(args, root, state)
+    if case is not None:
+        import forge_usage
+        from forge_usage_sources import workspace, team
+
+        view = workspace(root, args.actor)
+        if not view.actor or view.state != state:
+            raise ValueError("Select the current registered member and retry")
+        action = args.action or "board"
+        items = team(view, result, action, args.json)
+        result["usage"] = forge_usage.record(view, case, "team." + action, items)
+        if action == "board" and not args.json:
+            forge_usage.print_record(result["usage"])
     if args.action in ("board", None) and not args.json:
         print("\n".join(lines(result)))
     else:

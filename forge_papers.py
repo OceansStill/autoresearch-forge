@@ -289,6 +289,7 @@ def search(
     evidence=False,
     memory=None,
     axis=None,
+    actor=None,
 ):
     root = Path(root).expanduser().resolve()
     catalog = read_catalog(root)
@@ -470,6 +471,7 @@ def search(
                     paper,
                     axis,
                     limit,
+                    actor=actor,
                 )
             elif axis:
                 raise ValueError("Supply --memory for comparisons")
@@ -537,7 +539,7 @@ def display(report):
         print(f"  Metadata only · {book['arxiv']} · {book['title']}")
 
 
-def for_step(project, plan, name, *, shared=True):
+def for_step(project, plan, name, *, shared=True, actor=None):
     root = os.environ.get("FORGE_PAPERS")
     scope = os.environ.get("FORGE_PAPER_PROJECTS")
     if not root or name not in {"directions", "evidence"}:
@@ -568,6 +570,7 @@ def for_step(project, plan, name, *, shared=True):
             vectors=os.environ.get("FORGE_VECTORS"),
             evidence=name == "evidence",
             memory=os.environ.get("FORGE_PAPER_MEMORY") if shared else None,
+            actor=actor,
         )
         del report["groups"]
         report["coverage"]["unmapped_count"] = len(report["coverage"].pop("unmapped"))
@@ -583,6 +586,9 @@ def for_step(project, plan, name, *, shared=True):
 def run(args):
     if not args.library:
         raise ValueError("Set FORGE_PAPERS or specify --library PATH")
+    case = getattr(args, "record", None)
+    if case is not None and (args.build_vectors or args.no_memory):
+        raise ValueError("Use --record for a shared paper query only")
     default = os.environ.get("FORGE_PAPERS")
     if (
         default
@@ -624,6 +630,12 @@ def run(args):
         args.paper or args.page is not None or args.query or args.kind or args.extract
     ):
         raise ValueError("Use --contrast AXIS alone")
+    if case is not None:
+        import forge_usage
+        from forge_usage_sources import workspace, papers, check_library
+
+        view = workspace(args.root, args.actor)
+        check_library(view, args.library, args.memory)
     report = search(
         args.library,
         args.query,
@@ -637,7 +649,12 @@ def run(args):
         evidence=args.extract,
         memory=None if args.no_memory else args.memory,
         axis=args.contrast,
+        actor=view.actor if case is not None else getattr(args, "actor", None),
     )
+    if case is not None:
+        report["usage"] = forge_usage.record(view, case, "papers", papers(view, report))
+        if not args.json:
+            forge_usage.print_record(report["usage"])
     if args.json:
         print(json.dumps(report, ensure_ascii=False, indent=2))
     else:
@@ -647,6 +664,11 @@ def run(args):
 def register(commands):
     parser = commands.add_parser("papers", help="Search local PDFs by page, offline")
     parser.add_argument("query", nargs="?", default="")
+    parser.add_argument(
+        "--record", metavar="CASE", help="Save returned references in a usage case"
+    )
+    parser.add_argument("--root", type=Path, help="Workspace for --record")
+    parser.add_argument("--as", dest="actor", help="Member for --record")
     parser.add_argument("--library", type=Path, default=os.environ.get("FORGE_PAPERS"))
     parser.add_argument(
         "--encoder",

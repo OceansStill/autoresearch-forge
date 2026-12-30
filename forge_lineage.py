@@ -46,6 +46,9 @@ class View:
         self.root, self.state, self.actor = root, state, actor
         self.access = Access(root, state, actor)
         self.nodes = {}
+        self.books = {}
+        self.catalog = None
+        self.annotations = defaultdict(set)
         self.edges = []
         self.aliases = defaultdict(set)
         self.problems, self.coverage, self.excluded = Counter(), Counter(), Counter()
@@ -80,6 +83,9 @@ class View:
         return status == "current"
 
     def library(self, catalog, data):
+        from forge_evidence import _digest
+        from forge_memory import public
+
         if catalog:
             if self.access.status_before_read({"source": catalog}) != "current":
                 raise ValueError("Unavailable memory catalog")
@@ -87,6 +93,8 @@ class View:
             books = json.loads(file.read_bytes(), object_pairs_hook=_unique)
             if not isinstance(books, dict):
                 raise ValueError("Invalid paper catalog")
+            self.books = books
+            self.catalog = file
             for key, book in books.items():
                 if not isinstance(book, dict) or not isinstance(book.get("title"), str):
                     raise ValueError("Invalid catalog entry")
@@ -119,6 +127,7 @@ class View:
                     self.node(ref, scope="reference")
                 if ref in self.nodes:
                     # These are pointers only. The papers command verifies PDF bytes.
+                    self.annotations[ref].add(_digest(public(item)))
                     self.nodes[ref].setdefault(group, []).append(
                         dict(source=item["source"], page=item["page"])
                     )
@@ -471,6 +480,9 @@ def register(commands):
     )
     cmd.add_argument("--depth", type=int, choices=range(1, 5), default=2)
     cmd.add_argument("--limit", type=int, default=15)
+    cmd.add_argument(
+        "--record", metavar="CASE", help="Save returned IDs in an open usage case"
+    )
     cmd.add_argument("--json", action="store_true")
     cmd.set_defaults(handler=run)
 
@@ -490,7 +502,12 @@ def run(args):
         raise ValueError("Provide one reference for trace or search only")
     if args.limit < 1:
         raise ValueError("Expected a positive limit")
-    view = build(args.root, args.actor, args.catalog)
+    if getattr(args, "record", None) is not None:
+        from forge_usage_sources import workspace
+
+        view = workspace(args.root, args.actor, args.catalog)
+    else:
+        view = build(args.root, args.actor, args.catalog)
     result = view.overview()
     if args.action == "trace":
         result.update(view.trace(args.reference, args.depth))
@@ -498,6 +515,22 @@ def run(args):
         result.update(view.search(args.reference, args.limit))
     if args.action == "check":
         result["review"] = view.review_list()
+    if getattr(args, "record", None) is not None:
+        import forge_usage
+        from forge_usage_sources import collect
+
+        if args.action not in ("search", "trace"):
+            raise ValueError("Use --record with memory search or trace")
+        keys = (
+            result["nodes"]
+            if args.action == "trace"
+            else [r["id"] for r in result["matches"]]
+        )
+        result["usage"] = forge_usage.record(
+            view, args.record, "memory." + args.action, collect(view, keys)
+        )
+        if not args.json:
+            forge_usage.print_record(result["usage"])
     if args.json:
         print(json.dumps(result, ensure_ascii=False, indent=2))
     elif args.action == "trace":

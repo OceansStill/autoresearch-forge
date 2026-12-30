@@ -169,8 +169,27 @@ def differences(rows, focus, axis, limit):
     return findings[:limit]
 
 
+def public(item):
+    # Navigation links and alternate readings have their own provenance.
+    return {
+        k: v for k, v in item.items() if k not in ("checks", "decisions", "also_read")
+    }
+
+
 def enrich(
-    library, memory, report, db, catalog, files, patterns, query, paper, axis, limit
+    library,
+    memory,
+    report,
+    db,
+    catalog,
+    files,
+    patterns,
+    query,
+    paper,
+    axis,
+    limit,
+    *,
+    actor=None,
 ):
     from forge_memory_access import Access
     from forge_papers import verified
@@ -181,7 +200,7 @@ def enrich(
     try:
         root = library.parent
         board = read(root)
-        access = Access(root, board)
+        access = Access(root, board, actor)
         if Path(memory).is_symlink():
             raise ValueError("Expected a local reading snapshot")
         data = json.loads(Path(memory).read_bytes())
@@ -197,15 +216,6 @@ def enrich(
             if status in ("recheck", "withdrawn"):
                 excluded.add(status)
             return status == "current"
-
-        def public(item):
-            # Navigation links have separate provenance. Never reuse unverified
-            # links or precomputed alternatives embedded in the snapshot.
-            return {
-                k: v
-                for k, v in item.items()
-                if k not in ("checks", "decisions", "also_read")
-            }
 
         def rank(items, reading):
             if axis:

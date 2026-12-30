@@ -16,6 +16,7 @@ from forge_checks import check_context, note_is_stale, snapshot_notes
 import forge_training
 import forge_team
 import forge_lineage
+import forge_usage
 import forge_feasibility
 import forge_rivals
 import forge_discovery
@@ -105,7 +106,16 @@ def show_plan(plan):
 
 
 def show_step(
-    project, plan, name, as_json, candidate=None, atlas_ids=None, papers=True, team=True
+    project,
+    plan,
+    name,
+    as_json,
+    candidate=None,
+    atlas_ids=None,
+    papers=True,
+    team=True,
+    usage_case=None,
+    usage_actor=None,
 ):
     if name == "proposal":
         plan = forge_evolution.overlay(project.resolve(), plan)
@@ -144,9 +154,32 @@ def show_step(
     memory = team and (
         not shared or shared["members"][shared["actor"]]["mode"] != "independent"
     )
+    capture = None
+    if usage_case is not None:
+        from forge_usage_sources import workspace, step_sources
+
+        if not team:
+            raise ValueError("Usage capture is unavailable on isolated steps")
+        view = workspace(actor=usage_actor)
     local = (
-        forge_papers.for_step(project, plan, name, shared=memory) if papers else None
+        forge_papers.for_step(
+            project,
+            plan,
+            name,
+            shared=memory,
+            actor=view.actor if usage_case is not None else None,
+        )
+        if papers
+        else None
     )
+    if usage_case is not None:
+        capture = forge_usage.record(
+            view,
+            usage_case,
+            "step." + name,
+            step_sources(view, shared, local, as_json),
+            project=project,
+        )
     stale = [
         path
         for path in [*step["inputs"], step["output"]]
@@ -154,6 +187,8 @@ def show_step(
     ]
     if as_json:
         record = dict(step)
+        if capture:
+            record["usage"] = capture
         if shared:
             record["team"] = shared
         if context:
@@ -168,6 +203,8 @@ def show_step(
             record["recheck"] = stale
         print(dump(record), end="")
         return
+    if capture:
+        forge_usage.print_record(capture)
     print(f"Follow AGENTS.md for the {name} step only. {step['goal']}")
     if shared:
         print("\n".join(forge_team.lines(shared)))
@@ -395,6 +432,7 @@ def arguments():
     forge_training.register(commands)
     forge_team.register(commands)
     forge_lineage.register(commands)
+    forge_usage.register(commands)
     forge_feasibility.register(commands)
     forge_rivals.register(commands)
     forge_evidence.register(commands)
@@ -443,6 +481,12 @@ def arguments():
     for cmd in (create, revise, inspect, step, check):
         cmd.add_argument("project", type=Path)
     step.add_argument("stage", choices=STAGES)
+    step.add_argument(
+        "--record", metavar="CASE", help="Save the step's returned memory references"
+    )
+    step.add_argument(
+        "--as", dest="usage_actor", help="Member for --record, must match the step view"
+    )
     step.add_argument("--no-papers", action="store_true", help="Skip local PDF lookup")
     for cmd in (step, inspect):
         cmd.add_argument(
@@ -523,6 +567,8 @@ def main():
         if cmd in ("step", "doctor") and previous is None:
             raise ValueError("No project plan. Run replan to adopt a skill plan.")
         if cmd == "step":
+            if args.usage_actor and args.record is None:
+                raise ValueError("Use step --as only with --record")
             return show_step(
                 project,
                 previous,
@@ -532,6 +578,8 @@ def main():
                 args.atlas,
                 not args.no_papers,
                 not args.no_team,
+                args.record,
+                args.usage_actor,
             )
     marketplace = args.marketplace.expanduser()
     registry = registry_at(marketplace)

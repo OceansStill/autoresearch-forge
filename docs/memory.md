@@ -55,6 +55,10 @@ independence. IDs and hashes for individual samples stay out of the output.
 
 ## Local inputs and trust boundaries
 
+To [document a decision](usage.md), explicitly add `--record CASE` to a search
+or trace. This saves returned references to a separate local case. All other
+memory queries stay read-only.
+
 The command assembles a view for one query. It does not refresh files, update
 receipts, change a project, launch a trial or access a personal assistant
 memory store. Keep the local board, reading snapshot and JSON output private.

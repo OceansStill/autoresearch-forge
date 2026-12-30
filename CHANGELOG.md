@@ -1,5 +1,12 @@
 # AutoResearch Forge changes
 
+## 3.16.0
+
+- [Trace research decisions](docs/usage.md) from an initial plan through explicit lookups, source choices, a cited change and a follow-up. Use a solo workspace or an existing member view.
+- Report team receipts, reuse across members, policy validation stages and historical process feedback separately. Count recurring issues by study and issue type, with missing feedback visible.
+- Keep opt-in histories in local storage. Recheck current sources, exclude withdrawn or changed cases and prevent policy proposals from counting as retained advice.
+- Rebuild the marketplace with the same skill catalog, upstream revisions and project guide. Existing plans through 3.15 remain readable.
+
 ## 3.15.0
 
 - [Search and trace local research memory](docs/memory.md) with one workspace command. Follow references from reading cards to a study, compare experiments and locate decisions, sample overlap, manuscript claims and policy candidates.
